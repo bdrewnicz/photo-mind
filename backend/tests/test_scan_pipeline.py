@@ -16,6 +16,8 @@ from photomind.jobs import queue
 from photomind.scanner.scan import scan_root
 from tests.conftest import add_root, drain_ingest, make_jpeg
 
+ACTIVE_INGEST = "SELECT COUNT(*) FROM jobs WHERE stage='ingest' AND state IN ('queued','leased')"
+
 
 def _count(conn: sqlite3.Connection, sql: str, *args: object) -> int:
     return int(conn.execute(sql, args).fetchone()[0])
@@ -40,7 +42,7 @@ def test_initial_scan_and_ingest(conn: sqlite3.Connection, paths: DataPaths, lib
     assert _count(conn, "SELECT COUNT(*) FROM photos WHERE status='active'") == 6  # dupe merged
     assert _count(conn, "SELECT COUNT(*) FROM files WHERE status='unreadable'") == 1
     assert _count(conn, "SELECT COUNT(*) FROM jobs WHERE state='failed'") == 1
-    assert _count(conn, "SELECT COUNT(*) FROM jobs WHERE state IN ('queued','leased')") == 0
+    assert _count(conn, ACTIVE_INGEST) == 0
     assert _count(conn, "SELECT COUNT(*) FROM thumbnails") == 12
 
     # orientation 6 => stored dims are rotated (480x640) and thumbnail is portrait
@@ -156,7 +158,7 @@ def test_interrupted_jobs_are_recovered(conn: sqlite3.Connection, paths: DataPat
     assert queue.recover_expired(conn, all_leases=True) == 3
     drain_ingest(conn, paths)
     assert _count(conn, "SELECT COUNT(*) FROM photos") == 6
-    assert _count(conn, "SELECT COUNT(*) FROM jobs WHERE state IN ('queued','leased')") == 0
+    assert _count(conn, ACTIVE_INGEST) == 0
 
 
 def test_originals_untouched(conn: sqlite3.Connection, paths: DataPaths, library: Path) -> None:

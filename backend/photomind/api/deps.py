@@ -10,6 +10,7 @@ from photomind.core.events import EventBus
 from photomind.core.paths import DataPaths
 from photomind.db.connection import connect
 from photomind.jobs.scheduler import Scheduler
+from photomind.search.service import AIService
 
 
 @dataclass
@@ -17,6 +18,7 @@ class AppState:
     paths: DataPaths
     bus: EventBus
     scheduler: Scheduler
+    ai: AIService
     token: str | None
 
 

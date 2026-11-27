@@ -3,6 +3,8 @@
 Threads:
 - scan thread: processes queued scan requests (walk + diff), one root at a time
 - pipeline thread: claims `ingest` jobs, runs them in a process pool, persists results
+- embed thread: claims `embed_image` jobs and runs SigLIP 2 on the GPU (ONNX Runtime
+  releases the GIL), only once the model is installed
 
 The pipeline thread owns the only connection that writes pipeline results; the scan
 thread writes file rows via its own connection (WAL + busy_timeout handle contention).
@@ -27,12 +29,14 @@ from photomind.core.paths import DataPaths
 from photomind.db.connection import connect, transaction
 from photomind.jobs import queue
 from photomind.pipeline.persist import apply_ingest
+from photomind.pipeline.stages import embed_image
 from photomind.pipeline.stages.ingest import ingest_file
 from photomind.scanner.scan import ScanStats, scan_root
+from photomind.search.service import AIService
 
 log = logging.getLogger(__name__)
 
-STAGES = ("ingest",)
+STAGES = ("ingest", "embed_image")
 PROGRESS_INTERVAL_S = 0.5
 
 
@@ -41,15 +45,17 @@ def default_workers() -> int:
 
 
 class Scheduler:
-    def __init__(self, paths: DataPaths, bus: EventBus, workers: int | None = None) -> None:
+    def __init__(self, paths: DataPaths, bus: EventBus, ai: AIService, workers: int | None = None) -> None:
         self.paths = paths
         self.bus = bus
+        self.ai = ai
         self.workers = workers or default_workers()
         self._stop = threading.Event()
         self._scan_cancel = threading.Event()
         self._scan_requests: pyqueue.Queue[int] = pyqueue.Queue()
         self._paused: set[str] = set()
         self._wake = threading.Event()
+        self._embed_wake = threading.Event()
         self._threads: list[threading.Thread] = []
         self._pool: ProcessPoolExecutor | None = None
         self._last_progress = 0.0
@@ -66,9 +72,15 @@ class Scheduler:
             row = conn.execute("SELECT value FROM settings WHERE key='paused_stages'").fetchone()
             if row:
                 self._paused = set(json.loads(row[0]))
+            if self.ai.ready():
+                embed_image.enqueue_missing(conn, self.ai.model_id)
         finally:
             conn.close()
-        for target, name in ((self._scan_loop, "scan"), (self._pipeline_loop, "pipeline")):
+        for target, name in (
+            (self._scan_loop, "scan"),
+            (self._pipeline_loop, "pipeline"),
+            (self._embed_loop, "embed"),
+        ):
             t = threading.Thread(target=target, name=f"pm-{name}", daemon=True)
             t.start()
             self._threads.append(t)
@@ -77,6 +89,7 @@ class Scheduler:
         self._stop.set()
         self._scan_cancel.set()
         self._wake.set()
+        self._embed_wake.set()
         for t in self._threads:
             t.join(timeout=timeout)
         if self._pool is not None:
@@ -116,6 +129,16 @@ class Scheduler:
 
     def wake(self) -> None:
         self._wake.set()
+        self._embed_wake.set()
+
+    def on_model_installed(self) -> None:
+        conn = connect(self.paths.db)
+        try:
+            n = embed_image.enqueue_missing(conn, self.ai.model_id)
+            log.info("queued %d photos for embedding", n)
+        finally:
+            conn.close()
+        self.wake()
 
     @property
     def paused_stages(self) -> list[str]:
@@ -209,6 +232,7 @@ class Scheduler:
                         photo_id, is_new = apply_ingest(conn, job, result)
                         if is_new:
                             self.bus.publish("photo.added", {"photo_id": photo_id})
+                            self._embed_wake.set()
                     except Exception:
                         log.exception("failed to persist job %s", job.id)
                 self._publish_progress()
@@ -229,6 +253,37 @@ class Scheduler:
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)
         self._pool = self._new_pool()
+
+    # ---------- embed thread ----------
+    def _embed_loop(self) -> None:
+        conn = connect(self.paths.db)
+        try:
+            while not self._stop.is_set():
+                if self.is_paused("embed_image") or not self.ai.ready():
+                    self._embed_wake.wait(timeout=2.0)
+                    self._embed_wake.clear()
+                    continue
+                with transaction(conn):
+                    jobs = queue.claim(conn, "embed_image", embed_image.BATCH, self.worker_id)
+                if not jobs:
+                    self._embed_wake.wait(timeout=2.0)
+                    self._embed_wake.clear()
+                    continue
+                try:
+                    encoder = self.ai.image_encoder()
+                    ids, vecs = embed_image.run_batch(
+                        conn, self.paths, encoder, self.ai.model_row(conn), self.ai.model_id, jobs
+                    )
+                    self.ai.on_embedded(ids, vecs)
+                except Exception as e:
+                    log.exception("embedding batch failed")
+                    with transaction(conn):
+                        for job in jobs:
+                            queue.fail(conn, job, f"{type(e).__name__}: {e}", retryable=True)
+                    time.sleep(2.0)
+                self._publish_progress()
+        finally:
+            conn.close()
 
     # ---------- progress ----------
     def _publish_progress(self, force: bool = False) -> None:

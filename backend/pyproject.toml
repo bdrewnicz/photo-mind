@@ -18,14 +18,12 @@ dependencies = [
   "sqlite-vec>=0.1.6",
   "sse-starlette>=2.1",
   "reverse-geocoder>=1.5.1",
-]
-
-[project.optional-dependencies]
-ml = [
-  "onnxruntime-gpu>=1.20; sys_platform != 'darwin'",
-  "onnxruntime>=1.20; sys_platform == 'darwin'",
+  "onnxruntime-gpu[cuda,cudnn]>=1.22; sys_platform == 'linux'",
+  "onnxruntime-directml>=1.22; sys_platform == 'win32'",
+  "onnxruntime>=1.22; sys_platform == 'darwin'",
+  "tokenizers>=0.21",
   "opencv-python-headless>=4.10",
-  "scikit-learn>=1.5",
+  "scikit-learn>=1.6",
 ]
 
 [project.scripts]
