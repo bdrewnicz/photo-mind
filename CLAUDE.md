@@ -28,19 +28,27 @@ tools/               spikes/, eval/, synth/  (dev-only scripts)
 docs/                planning + spikes/ + eval/
 ```
 
-## Commands (to be finalised in M1)
+## Commands
+
+Tools: `uv` and `pnpm` live in `~/.local/bin` (add it to PATH). In WSL, `/tmp` is a small RAM tmpfs: set `TMPDIR=$HOME/.cache/pmtmp` for tests and benchmarks.
 
 ```bash
-# backend
-cd backend && uv sync && uv run pytest && uv run ruff check . && uv run pyright
-uv run photomind --dev            # sidecar on a fixed dev port
-
-# frontend / desktop
-pnpm install
-pnpm --filter frontend dev
-pnpm --filter desktop dev         # launches Electron + sidecar
-pnpm test && pnpm e2e
+pnpm install && (cd backend && uv sync)
+pnpm dev                 # build frontend, launch Electron + Python sidecar
+pnpm dev:backend         # sidecar only: http://127.0.0.1:8765, no token (--dev)
+pnpm dev:web             # Vite dev server against dev:backend (http://localhost:5173)
+pnpm gen:api             # regenerate frontend/src/api/schema.d.ts from FastAPI OpenAPI
+pnpm lint && pnpm typecheck && pnpm test
+pnpm e2e                 # Playwright Electron smoke test (needs a display; WSLg works)
 ```
+
+## Implementation notes (deviations from the docs, deliberate)
+
+- `ingest` is one CPU stage: read the file once, then hash + EXIF + thumbnails (it records `metadata` and `thumbs` in `stage_status`). Slow disks (WSL `/mnt/c`, network shares) make a second read expensive.
+- Worker processes never touch SQLite; they return plain dicts, and the scheduler thread is the single writer of pipeline results.
+- Thumbnails are served over the sidecar's HTTP API (`/api/thumbs/<hash>/<size>?token=`), not a custom `photomind://` protocol, so the same UI runs in a browser for development.
+- The UI uses plain Tailwind components and state-based navigation. shadcn/ui and TanStack Router can come later if needed.
+- `openapi-typescript` runs with an isolated TypeScript 5 (`pnpm dlx`), because the repo uses TypeScript 7 (native), which has no JS compiler API.
 
 ## Conventions
 

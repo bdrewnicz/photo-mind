@@ -12,6 +12,7 @@ import logging
 import os
 import socket
 import sys
+import threading
 from pathlib import Path
 
 import uvicorn
@@ -50,6 +51,17 @@ def serve(args: argparse.Namespace) -> None:
         print(f"READY {port}", flush=True)
 
     server.startup = startup  # type: ignore[method-assign]
+
+    if args.exit_on_stdin_close:
+        # Parent (Electron) died or closed the pipe: shut down gracefully.
+        def watch_stdin() -> None:
+            try:
+                while sys.stdin.buffer.read(1024):
+                    pass
+            finally:
+                server.should_exit = True
+
+        threading.Thread(target=watch_stdin, name="pm-stdin-watch", daemon=True).start()
     server.run()
 
 
@@ -74,6 +86,7 @@ def cli() -> None:
     s.add_argument("--workers", type=int)
     s.add_argument("--dev", action="store_true", help="allow no token + CORS for Vite")
     s.add_argument("--debug", action="store_true")
+    s.add_argument("--exit-on-stdin-close", action="store_true", help="used by the Electron supervisor")
     s.set_defaults(fn=serve)
     o = sub.add_parser("openapi", help="print the OpenAPI schema")
     o.add_argument("--out")

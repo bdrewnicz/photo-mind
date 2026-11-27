@@ -1,0 +1,19 @@
+{
+  "name": "@photomind/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsc -p tsconfig.json && electron .",
+    "start": "electron .",
+    "e2e": "tsc -p tsconfig.json && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "electron": "^45.5.0",
+    "typescript": "~7.0.2"
+  }
+}

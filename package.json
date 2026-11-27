@@ -1,0 +1,17 @@
+{
+  "name": "photomind",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "dev:backend": "cd backend && uv run photomind serve --dev --port 8765",
+    "dev:web": "pnpm --filter @photomind/frontend dev",
+    "dev": "pnpm --filter @photomind/frontend build && pnpm --filter @photomind/desktop dev",
+    "gen:api": "pnpm --filter @photomind/frontend gen:api",
+    "lint": "pnpm -r --if-present lint && cd backend && uv run ruff check . && uv run pyright",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test && cd backend && uv run pytest -q",
+    "e2e": "pnpm --filter @photomind/frontend build && pnpm --filter @photomind/desktop e2e"
+  },
+  "packageManager": "pnpm@12.23.0"
+}
