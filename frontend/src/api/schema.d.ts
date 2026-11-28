@@ -744,6 +744,13 @@ export interface components {
              * @default qwen3.5:9b
              */
             vlm_model: string;
+            /**
+             * Ollama Autostart
+             * @default true
+             */
+            ollama_autostart: boolean;
+            /** Ollama Path */
+            ollama_path?: string | null;
         };
         /** AssignIn */
         AssignIn: {
@@ -1164,6 +1171,10 @@ export interface components {
             vlm_url?: string | null;
             /** Vlm Model */
             vlm_model?: string | null;
+            /** Ollama Autostart */
+            ollama_autostart?: boolean | null;
+            /** Ollama Path */
+            ollama_path?: string | null;
         };
         /** SimilarPerson */
         SimilarPerson: {
@@ -1241,6 +1252,13 @@ export interface components {
             model_present: boolean;
             /** Error */
             error?: string | null;
+            /**
+             * Server
+             * @default unknown
+             */
+            server: string;
+            /** Binary */
+            binary?: string | null;
             /**
              * Pull State
              * @default idle

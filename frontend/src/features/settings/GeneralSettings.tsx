@@ -18,6 +18,16 @@ export function GeneralSettings() {
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       api<SettingsOut>('/api/settings', { method: 'PATCH', body: JSON.stringify(body) }),
+    // optimistic: controls respond immediately; rolled back if the server rejects the change
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: ['settings'] })
+      const prev = qc.getQueryData<SettingsOut>(['settings'])
+      if (prev) qc.setQueryData(['settings'], { ...prev, settings: { ...prev.settings, ...body } })
+      return { prev }
+    },
+    onError: (_e, _body, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['settings'], ctx.prev)
+    },
     onSuccess: (data) => {
       qc.setQueryData(['settings'], data)
       void qc.invalidateQueries({ queryKey: ['photo'] })
@@ -57,15 +67,24 @@ export function GeneralSettings() {
           />
           Describe my photos
         </label>
+        <label className="mt-1 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={s.settings.ollama_autostart}
+            onChange={(e) => patch.mutate({ ollama_autostart: e.target.checked })}
+          />
+          Start Ollama automatically with PhotoMind
+        </label>
         <div className="mt-3 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800">
           {!v.reachable ? (
-            <p>
-              <span className="font-medium text-amber-700 dark:text-amber-500">Ollama is not running.</span>{' '}
-              <span className="text-zinc-500">
-                Descriptions need the free Ollama app (ollama.com) running on this computer. PhotoMind connects to it
-                at {s.settings.vlm_url}.
-              </span>
-            </p>
+            <OllamaNotRunning
+              server={v.server}
+              error={v.error ?? null}
+              autostart={s.settings.ollama_autostart}
+              path={s.settings.ollama_path ?? ''}
+              onPath={(ollama_path) => patch.mutate({ ollama_path })}
+              pathError={patch.isError ? patch.error.message : null}
+            />
           ) : !v.model_present ? (
             <div>
               <p>
@@ -90,7 +109,9 @@ export function GeneralSettings() {
               <span className="text-green-700 dark:text-green-500">Ready</span>
               <span className="text-zinc-500">
                 {' '}
-                · {s.settings.vlm_model} via Ollama {v.version} · {s.described.toLocaleString()} described
+                · {s.settings.vlm_model} via Ollama {v.version}
+                {v.server === 'started' ? ' (started by PhotoMind)' : v.server === 'external' ? ' (already running)' : ''} ·{' '}
+                {s.described.toLocaleString()} described
                 {s.to_describe > 0 && `, ${s.to_describe.toLocaleString()} in progress`}
               </span>
             </p>
@@ -98,5 +119,68 @@ export function GeneralSettings() {
         </div>
       </div>
     </section>
+  )
+}
+
+function OllamaNotRunning({
+  server,
+  error,
+  autostart,
+  path,
+  onPath,
+  pathError,
+}: {
+  server: string
+  error: string | null
+  autostart: boolean
+  path: string
+  onPath: (p: string) => void
+  pathError: string | null
+}) {
+  if (server === 'starting' || (autostart && server === 'unknown')) {
+    return <p className="text-zinc-500">Starting Ollama…</p>
+  }
+  if (server === 'not_installed' || !autostart) {
+    return (
+      <div>
+        <p>
+          <span className="font-medium text-amber-700 dark:text-amber-500">
+            {autostart ? 'Ollama is not installed.' : 'Ollama is not running.'}
+          </span>{' '}
+          <span className="text-zinc-500">
+            {autostart
+              ? 'Install the free Ollama app from ollama.com. PhotoMind will find it and start it automatically.'
+              : 'Start Ollama yourself, or turn on automatic start above.'}
+          </span>
+        </p>
+        {autostart && (
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              onPath(String(new FormData(e.currentTarget).get('path') ?? ''))
+            }}
+          >
+            <input
+              name="path"
+              defaultValue={path}
+              placeholder="Installed somewhere else? Path to the ollama program"
+              aria-label="Path to Ollama"
+              className="min-w-0 flex-1 rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
+            />
+            <button type="submit" className="rounded-md border border-zinc-300 px-3 py-1 dark:border-zinc-700">
+              Use
+            </button>
+          </form>
+        )}
+        {pathError && <p className="mt-1 text-red-600">{pathError}</p>}
+      </div>
+    )
+  }
+  return (
+    <p>
+      <span className="font-medium text-red-600">Ollama could not be started.</span>{' '}
+      <span className="text-zinc-500">{error ?? ''} PhotoMind will try again shortly.</span>
+    </p>
   )
 }
