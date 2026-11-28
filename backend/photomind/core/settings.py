@@ -19,6 +19,8 @@ class AppSettings(BaseModel):
     describe_enabled: bool = True
     vlm_url: str = DEFAULT_URL
     vlm_model: str = Field(default=DEFAULT_MODEL, max_length=200)
+    ollama_autostart: bool = True  # start a local Ollama server when PhotoMind runs
+    ollama_path: str | None = Field(default=None, max_length=500)  # custom binary location
 
 
 _KEYS = set(AppSettings.model_fields)

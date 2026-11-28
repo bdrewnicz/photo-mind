@@ -42,8 +42,7 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                 # Playwright Electron tests (needs a display; WSLg works)
 ```
 
-Descriptions need a local Ollama server. Dev install (no sudo) lives in `~/.local/ollama`:
-`OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ~/.local/ollama/bin/ollama serve` (model `qwen3.5:9b`, pulled from Settings or with `ollama pull`). The app only accepts loopback Ollama URLs.
+Descriptions need Ollama installed (dev install without sudo: `~/.local/ollama`). **The sidecar starts it automatically** (`models/ollama_process.py`). If a server already answers on the configured loopback URL, it is used as is and never stopped. Otherwise the binary is found via the Settings path, then `PHOTOMIND_OLLAMA_BIN`, then `PATH`, then standard per-OS install locations, and started as `ollama serve` on 127.0.0.1 with `OLLAMA_NO_CLOUD=1`. It is restarted with back-off if it dies and stopped when PhotoMind exits or descriptions are turned off. Model: `qwen3.5:9b`, pulled from Settings or with `ollama pull`. The app only accepts loopback Ollama URLs. E2E tests that are not about descriptions turn them off first, so they don't load the VLM.
 
 `PHOTOMIND_DATA_DIR` overrides the data dir. The People e2e runs only with `PHOTOMIND_E2E_FACES_DIR=<local folder with faces>`; personal photos are never committed. `PHOTOMIND_MODELS_DIR` lets dev and test data dirs share one model download (the search e2e uses `~/.cache/photomind-dev/models` and is skipped if the model is absent).
 

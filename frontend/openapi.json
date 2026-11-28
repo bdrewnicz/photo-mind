@@ -1945,6 +1945,23 @@
             "maxLength": 200,
             "title": "Vlm Model",
             "default": "qwen3.5:9b"
+          },
+          "ollama_autostart": {
+            "type": "boolean",
+            "title": "Ollama Autostart",
+            "default": true
+          },
+          "ollama_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ollama Path"
           }
         },
         "type": "object",
@@ -3352,6 +3369,29 @@
               }
             ],
             "title": "Vlm Model"
+          },
+          "ollama_autostart": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ollama Autostart"
+          },
+          "ollama_path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ollama Path"
           }
         },
         "type": "object",
@@ -3585,6 +3625,22 @@
               }
             ],
             "title": "Error"
+          },
+          "server": {
+            "type": "string",
+            "title": "Server",
+            "default": "unknown"
+          },
+          "binary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binary"
           },
           "pull_state": {
             "type": "string",

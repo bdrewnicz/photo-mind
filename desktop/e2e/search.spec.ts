@@ -39,9 +39,11 @@ save('text.jpg', (255, 255, 255), lambda d: [d.text((40, 40 + i * 20), 'Lorem ip
   try {
     const win = await app.firstWindow()
     await win.getByRole('button', { name: 'Settings' }).click()
+    await win.getByLabel('Describe my photos').uncheck() // not under test here; avoids loading the VLM
     await win.getByLabel('Folder path').fill(photos)
     await win.getByRole('button', { name: 'Add folder' }).click()
-    await expect(win.getByText('Up to date')).toBeVisible({ timeout: 90_000 })
+    await expect(win.getByText(/^5 photos ·/)).toBeVisible({ timeout: 90_000 }) // all indexed
+    await expect(win.getByText('Up to date')).toBeVisible({ timeout: 90_000 }) // and analysed
 
     await win.getByRole('button', { name: 'Search' }).click()
     const box = win.getByLabel('Search photos')
@@ -51,7 +53,7 @@ save('text.jpg', (255, 255, 255), lambda d: [d.text((40, 40 + i * 20), 'Lorem ip
       await box.press('Enter')
       await expect(win.getByText(/\d+ (results|best match)/)).toBeVisible({ timeout: 30_000 })
       await win.locator('main button[aria-label*="% match"]').first().click()
-      const name = await win.locator('aside li').first().innerText()
+      const name = await win.locator('aside ul[aria-label="Files"] li').first().innerText()
       await win.getByRole('button', { name: 'Close' }).click()
       return path.basename(name.trim())
     }

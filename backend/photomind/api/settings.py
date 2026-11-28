@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import threading
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -29,6 +30,8 @@ class VlmStatus(BaseModel):
     version: str | None = None
     model_present: bool
     error: str | None = None
+    server: str = "unknown"  # external|started|starting|not_installed|failed|disabled|unknown
+    binary: str | None = None
     pull_state: str = "idle"  # idle|running|done|failed
     pull_completed: int = 0
     pull_total: int = 0
@@ -48,6 +51,8 @@ class SettingsPatch(BaseModel):
     describe_enabled: bool | None = None
     vlm_url: str | None = Field(None, max_length=200)
     vlm_model: str | None = Field(None, max_length=200)
+    ollama_autostart: bool | None = None
+    ollama_path: str | None = Field(None, max_length=500)
 
 
 def _vlm_status(st: AppState) -> VlmStatus:
@@ -57,6 +62,8 @@ def _vlm_status(st: AppState) -> VlmStatus:
         version=s.get("version"),
         model_present=bool(s.get("model_present")),
         error=s.get("error"),
+        server=s.get("server", "unknown"),
+        binary=s.get("binary"),
         pull_state=_pull.get("state", "idle"),
         pull_completed=_pull.get("completed", 0),
         pull_total=_pull.get("total", 0),
@@ -89,8 +96,18 @@ def patch_settings(body: SettingsPatch, conn: Conn, st: St) -> SettingsOut:
             data["vlm_url"] = check_local(body.vlm_url)
         except OllamaError as e:
             raise HTTPException(400, str(e)) from e
+    if body.ollama_path is not None:
+        path = body.ollama_path.strip()
+        if path and not Path(path).expanduser().is_file():
+            raise HTTPException(400, "no Ollama program at that path")
+        data["ollama_path"] = path or None
     new = app_settings.AppSettings.model_validate(data)
     app_settings.save(conn, new)
+    if s.describe_enabled and not new.describe_enabled:
+        # turned off: drop queued work so nothing shows as pending; turning it back on re-queues
+        conn.execute(
+            "UPDATE jobs SET state='cancelled' WHERE stage IN ('describe','localize') AND state='queued'"
+        )
     if new.language != s.language:
         n = describe_stage.enqueue_localize(conn, new.language)
         log.info("language -> %s: %d captions to translate", new.language, n)

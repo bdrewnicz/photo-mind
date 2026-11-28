@@ -24,9 +24,11 @@ test('faces are grouped, named, shown on photos and searchable', async () => {
   const win = await app.firstWindow()
   try {
     await win.getByRole('button', { name: 'Settings' }).click()
+    await win.getByLabel('Describe my photos').uncheck() // not under test here; avoids loading the VLM
     await win.getByLabel('Folder path').fill(facesDir!)
     await win.getByRole('button', { name: 'Add folder' }).click()
-    await expect(win.getByText('Up to date')).toBeVisible({ timeout: 180_000 })
+    await expect(win.getByText(/^[1-9]\d* photos ·/)).toBeVisible({ timeout: 180_000 }) // indexed
+    await expect(win.getByText('Up to date')).toBeVisible({ timeout: 180_000 }) // and analysed
 
     await win.getByRole('button', { name: 'People' }).click()
     await expect(win.getByText('Not named yet')).toBeVisible({ timeout: 30_000 })

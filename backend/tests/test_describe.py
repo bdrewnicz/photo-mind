@@ -178,3 +178,19 @@ def test_viewed_photo_jumps_queue_and_newest_first(paths: DataPaths, library: Pa
             (j,) = queue.claim(conn, "describe", 1, "t")
         assert j.photo_id == oldest  # the photo being viewed jumps the queue
         conn.close()
+
+
+def test_turning_descriptions_off_cancels_queued_work(paths: DataPaths, library: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from photomind.app import create_app
+    from photomind.db.connection import connect
+
+    app = create_app(paths, None, start_scheduler=False)
+    with TestClient(app) as c:
+        conn = connect(paths.db)
+        _setup(conn, paths, library)
+        describe.enqueue_missing(conn, MODEL)
+        assert c.patch("/api/settings", json={"describe_enabled": False}).json()["to_describe"] == 0
+        assert describe.enqueue_missing(conn, MODEL) == 6  # re-enabling re-queues everything
+        conn.close()

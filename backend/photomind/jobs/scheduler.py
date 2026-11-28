@@ -32,6 +32,7 @@ from photomind.faces.clustering import assign_to_people, run_grouping
 from photomind.faces.service import FaceService
 from photomind.jobs import queue
 from photomind.models.ollama import Ollama, OllamaError
+from photomind.models.ollama_process import OllamaSupervisor
 from photomind.pipeline.persist import apply_ingest
 from photomind.pipeline.stages import describe as describe_stage
 from photomind.pipeline.stages import embed_image
@@ -65,6 +66,7 @@ class Scheduler:
         self.faces = faces
         self._grouping_dirty = True  # run grouping once the faces backlog drains
         self._vlm_wake = threading.Event()
+        self.ollama = OllamaSupervisor(paths.logs)
         self.vlm_status: dict[str, Any] = {"reachable": False, "version": None, "model_present": False}
         self._group_lock = threading.Lock()
         self.workers = workers or default_workers()
@@ -116,6 +118,7 @@ class Scheduler:
             t.join(timeout=timeout)
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)
+        self.ollama.stop()
 
     # ---------- control ----------
     def request_scan(self, root_id: int) -> None:
@@ -367,10 +370,21 @@ class Scheduler:
         except OllamaError as e:
             self.vlm_status = {"reachable": False, "version": None, "model_present": False, "error": str(e)}
             return None
+        if s.describe_enabled and s.ollama_autostart:
+            self.ollama.ensure_running(s.vlm_url, s.ollama_path)
+        elif self.ollama.owned:
+            self.ollama.stop()  # descriptions turned off: free the GPU memory we were using
         version = vlm.version()
         present = version is not None and vlm.has_model(s.vlm_model)
         was_ready = self.vlm_status.get("reachable") and self.vlm_status.get("model_present")
-        self.vlm_status = {"reachable": version is not None, "version": version, "model_present": present}
+        self.vlm_status = {
+            "reachable": version is not None,
+            "version": version,
+            "model_present": present,
+            "server": self.ollama.state,
+            "binary": self.ollama.binary,
+            "error": self.ollama.error,
+        }
         if present and not was_ready:
             self.bus.publish("vlm.ready", self.vlm_status)
         return vlm if present else None
@@ -386,9 +400,10 @@ class Scheduler:
             while not self._stop.is_set():
                 s = app_settings.load(conn)
                 now = time.monotonic()
-                if now - last_check > (5 if vlm is None else 60):
-                    vlm = self._vlm_check(s)
+                if now - last_check > (5 if vlm is None else 30):
+                    vlm = self._vlm_check(s)  # may take a while if it starts Ollama
                     last_check = now
+                    s = app_settings.load(conn)  # settings may have changed meanwhile
                 if vlm is None or not s.describe_enabled:
                     self._vlm_wake.wait(timeout=5.0)
                     self._vlm_wake.clear()

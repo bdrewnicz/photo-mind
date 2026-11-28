@@ -76,7 +76,7 @@ export function PhotoDrawer({ photoId, onClose, onPrev, onNext, onFindSimilar }:
               {p.files[0] && ` · ${formatBytes(p.files[0].size)}`}
             </Row>
             <Row label={p.files.length > 1 ? `Files (${p.files.length})` : 'File'}>
-              <ul className="space-y-1">
+              <ul className="space-y-1" aria-label="Files">
                 {p.files.map((f) => (
                   <li key={f.id} className="break-all text-xs text-zinc-600 dark:text-zinc-400">
                     {f.path}
