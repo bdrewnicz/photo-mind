@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Annotated
+import time
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -18,10 +19,13 @@ St = Annotated[AppState, Depends(state)]
 
 
 class SearchIn(BaseModel):
-    q: str = Field(min_length=1, max_length=500)
+    q: str = Field("", max_length=500)
     date_from: int | None = None
     date_to: int | None = None
     root_id: int | None = None
+    person_ids: list[int] = Field(default_factory=list)
+    person_mode: Literal["all", "any"] = "all"
+    min_people: int | None = Field(None, ge=0)
     offset: int = Field(0, ge=0)
     limit: int = Field(200, ge=1, le=500)
 
@@ -77,9 +81,23 @@ def _require_model(st: AppState) -> None:
 
 @router.post("/search", response_model=SearchOut)
 def search(body: SearchIn, conn: Conn, st: St) -> SearchOut:
-    _require_model(st)
-    f = Filters(date_from=body.date_from, date_to=body.date_to, root_id=body.root_id)
-    hits, ms = st.ai.search(conn, body.q, f)
+    f = Filters(
+        date_from=body.date_from,
+        date_to=body.date_to,
+        root_id=body.root_id,
+        person_ids=body.person_ids,
+        person_mode=body.person_mode,
+        min_people=body.min_people,
+    )
+    if body.q.strip():
+        _require_model(st)
+        hits, ms = st.ai.search(conn, body.q, f)
+    elif body.person_ids or body.min_people is not None:
+        t0 = time.perf_counter()
+        hits = st.ai.browse(conn, f)
+        ms = int((time.perf_counter() - t0) * 1000)
+    else:
+        raise HTTPException(422, "enter a description or choose people")
     page = hits[body.offset : body.offset + body.limit]
     end = body.offset + len(page)
     if body.offset == 0:

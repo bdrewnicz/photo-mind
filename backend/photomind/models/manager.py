@@ -10,6 +10,7 @@ import hashlib
 import json
 import logging
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -69,7 +70,13 @@ class ModelManager:
         d = self.model_dir(model_id)
         if self._state(model_id).get("verified") is not True:
             return False
-        return all((d / f.name).is_file() and (d / f.name).stat().st_size == f.size for f in spec.files)
+        for f in spec.files:
+            if f.extract:
+                if not all((d / m).is_file() for m in f.extract):
+                    return False
+            elif not ((d / f.name).is_file() and (d / f.name).stat().st_size == f.size):
+                return False
+        return True
 
     def status(self, model_id: str) -> ModelStatus:
         spec = self.spec(model_id)
@@ -102,6 +109,10 @@ class ModelManager:
         done = 0
         for f in spec.files:
             dest = d / f.name
+            if f.extract and all((d / m).is_file() for m in f.extract):
+                done += f.size
+                on_progress(done, total)
+                continue
             if dest.is_file() and dest.stat().st_size == f.size and _sha256(dest) == f.sha256:
                 done += f.size
                 on_progress(done, total)
@@ -112,6 +123,9 @@ class ModelManager:
                 dest.unlink(missing_ok=True)
                 raise ModelError(f"checksum mismatch for {f.name}")
             done += f.size
+        for f in spec.files:
+            if f.extract and (d / f.name).is_file():
+                _extract(d / f.name, f.extract, d)
         self._state_path(model_id).write_text(
             json.dumps(
                 {
@@ -127,6 +141,18 @@ class ModelManager:
             encoding="utf-8",
         )
         log.info("installed model %s", model_id)
+
+
+def _extract(archive: Path, members: tuple[str, ...], dest: Path) -> None:
+    with zipfile.ZipFile(archive) as z:
+        names = {Path(n).name: n for n in z.namelist()}
+        for m in members:
+            if m not in names:
+                raise ModelError(f"{m} missing from {archive.name}")
+            with z.open(names[m]) as src, open(dest / m, "wb") as out:  # flat names only
+                while chunk := src.read(CHUNK):
+                    out.write(chunk)
+    archive.unlink()
 
 
 def _sha256(path: Path) -> str:

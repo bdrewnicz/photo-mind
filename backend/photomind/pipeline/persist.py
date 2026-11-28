@@ -85,6 +85,7 @@ def _insert_photo(conn: sqlite3.Connection, r: dict[str, Any]) -> int:
     )
     # Downstream stages wait in the queue (embed_image runs once its model is installed).
     queue.enqueue_photo_job(conn, "embed_image", photo_id)
+    queue.enqueue_photo_job(conn, "faces", photo_id)
     return photo_id
 
 

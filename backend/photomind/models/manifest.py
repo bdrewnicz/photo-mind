@@ -15,6 +15,9 @@ class ModelFile:
     url: str
     sha256: str
     size: int
+    # If set, `name` is a zip archive: after verification only these members are
+    # extracted and the archive is deleted.
+    extract: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,5 +75,53 @@ SIGLIP2_B16_256 = ModelSpec(
     params={"image_size": 256, "dim": 768, "max_text_len": 64},
 )
 
-MODELS: dict[str, ModelSpec] = {m.id: m for m in (SIGLIP2_B16_256,)}
+_YUNET_REPO, _YUNET_REV = "opencv/face_detection_yunet", "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310"
+_SFACE_REPO, _SFACE_REV = "opencv/face_recognition_sface", "3d7082438a6e4551e840c9b2bb60b71e8da4b524"
+
+YUNET_SFACE = ModelSpec(
+    id="yunet-sface",
+    task="face",
+    title="YuNet + SFace (OpenCV Zoo face detection and recognition)",
+    license="MIT (YuNet) / Apache-2.0 (SFace)",
+    license_url="https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface",
+    source_url="https://github.com/opencv/opencv_zoo",
+    files=(
+        ModelFile(
+            "yunet.onnx",
+            _hf(_YUNET_REPO, _YUNET_REV, "face_detection_yunet_2023mar.onnx"),
+            "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+            232589,
+        ),
+        ModelFile(
+            "sface.onnx",
+            _hf(_SFACE_REPO, _SFACE_REV, "face_recognition_sface_2021dec.onnx"),
+            "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+            38696353,
+        ),
+    ),
+    params={"dim": 128},
+)
+
+INSIGHTFACE_BUFFALO_L = ModelSpec(
+    id="insightface-buffalo-l",
+    task="face",
+    title="InsightFace buffalo_l (SCRFD-10G + ArcFace R50) — most accurate",
+    license="Non-commercial research only (InsightFace model licence)",
+    license_url="https://github.com/deepinsight/insightface/tree/master/python-package#license",
+    source_url="https://github.com/deepinsight/insightface",
+    requires_acceptance=True,
+    files=(
+        ModelFile(
+            "buffalo_l.zip",
+            "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip",
+            "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f",
+            288621354,
+            extract=("det_10g.onnx", "w600k_r50.onnx"),
+        ),
+    ),
+    params={"dim": 512},
+)
+
+MODELS: dict[str, ModelSpec] = {m.id: m for m in (SIGLIP2_B16_256, YUNET_SFACE, INSIGHTFACE_BUFFALO_L)}
 DEFAULT_IMAGE_TEXT = SIGLIP2_B16_256.id
+DEFAULT_FACE = YUNET_SFACE.id

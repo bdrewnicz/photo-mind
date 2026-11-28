@@ -13,7 +13,7 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +24,7 @@ from photomind.models.manager import ModelManager
 from photomind.models.manifest import DEFAULT_IMAGE_TEXT, MODELS
 from photomind.models.runtime import Device
 from photomind.models.siglip import SiglipImageEncoder, SiglipTextEncoder, match_probability
+from photomind.search.filters import PersonMode, people_clause
 from photomind.search.vector_index import VectorIndex, ensure_model_row
 
 log = logging.getLogger(__name__)
@@ -39,9 +40,19 @@ class Filters:
     date_from: int | None = None
     date_to: int | None = None
     root_id: int | None = None
+    person_ids: list[int] = field(default_factory=list)
+    person_mode: PersonMode = "all"
+    min_people: int | None = None
 
-    def key(self) -> tuple[int | None, int | None, int | None]:
-        return (self.date_from, self.date_to, self.root_id)
+    def key(self) -> tuple[object, ...]:
+        return (
+            self.date_from,
+            self.date_to,
+            self.root_id,
+            tuple(sorted(self.person_ids)),
+            self.person_mode,
+            self.min_people,
+        )
 
 
 @dataclass
@@ -130,6 +141,13 @@ class AIService:
                 "AND fl.status='present')"
             )
             args.append(f.root_id)
+        if f.person_ids:
+            sql, a = people_clause(f.person_ids, f.person_mode)
+            where.append(sql)
+            args += a
+        if f.min_people is not None:
+            where.append("p.face_count >= ?")
+            args.append(f.min_people)
         rows = conn.execute(f"SELECT p.id FROM photos p WHERE {' AND '.join(where)}", args).fetchall()
         return np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
 
@@ -140,6 +158,22 @@ class AIService:
             ids, scores = ids[keep], scores[keep]
         probs = match_probability(scores)
         return [Hit(int(i), float(s), float(p)) for i, s, p in zip(ids, scores, probs, strict=True)]
+
+    def browse(self, conn: sqlite3.Connection, f: Filters) -> list[Hit]:
+        """Filter-only search (e.g. "photos of Anna"): newest first, no model needed."""
+        cands = self._candidates(conn, f)
+        if len(cands) == 0:
+            return []
+        ids = cands.tolist()
+        rows = (
+            conn.execute(
+                f"SELECT id FROM photos WHERE id IN ({','.join('?' * len(ids))}) ORDER BY sort_ts DESC, id DESC",
+                ids,
+            ).fetchall()
+            if len(ids) <= 30_000
+            else [(i,) for i in ids]
+        )
+        return [Hit(int(r[0]), 0.0, 1.0) for r in rows]
 
     def search(self, conn: sqlite3.Connection, query: str, f: Filters) -> tuple[list[Hit], int]:
         key = ("q", query.strip().lower(), *f.key())

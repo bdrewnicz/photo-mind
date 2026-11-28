@@ -27,16 +27,19 @@ from typing import Any
 from photomind.core.events import EventBus
 from photomind.core.paths import DataPaths
 from photomind.db.connection import connect, transaction
+from photomind.faces.clustering import assign_to_people, run_grouping
+from photomind.faces.service import FaceService
 from photomind.jobs import queue
 from photomind.pipeline.persist import apply_ingest
 from photomind.pipeline.stages import embed_image
+from photomind.pipeline.stages import faces as faces_stage
 from photomind.pipeline.stages.ingest import ingest_file
 from photomind.scanner.scan import ScanStats, scan_root
 from photomind.search.service import AIService
 
 log = logging.getLogger(__name__)
 
-STAGES = ("ingest", "embed_image")
+STAGES = ("ingest", "embed_image", "faces")
 PROGRESS_INTERVAL_S = 0.5
 
 
@@ -45,10 +48,20 @@ def default_workers() -> int:
 
 
 class Scheduler:
-    def __init__(self, paths: DataPaths, bus: EventBus, ai: AIService, workers: int | None = None) -> None:
+    def __init__(
+        self,
+        paths: DataPaths,
+        bus: EventBus,
+        ai: AIService,
+        faces: FaceService,
+        workers: int | None = None,
+    ) -> None:
         self.paths = paths
         self.bus = bus
         self.ai = ai
+        self.faces = faces
+        self._grouping_dirty = True  # run grouping once the faces backlog drains
+        self._group_lock = threading.Lock()
         self.workers = workers or default_workers()
         self._stop = threading.Event()
         self._scan_cancel = threading.Event()
@@ -74,12 +87,14 @@ class Scheduler:
                 self._paused = set(json.loads(row[0]))
             if self.ai.ready():
                 embed_image.enqueue_missing(conn, self.ai.model_id)
+            if self.faces.ready():
+                faces_stage.enqueue_missing(conn, self.faces.model_id)
         finally:
             conn.close()
         for target, name in (
             (self._scan_loop, "scan"),
             (self._pipeline_loop, "pipeline"),
-            (self._embed_loop, "embed"),
+            (self._gpu_loop, "gpu"),
         ):
             t = threading.Thread(target=target, name=f"pm-{name}", daemon=True)
             t.start()
@@ -134,11 +149,25 @@ class Scheduler:
     def on_model_installed(self) -> None:
         conn = connect(self.paths.db)
         try:
-            n = embed_image.enqueue_missing(conn, self.ai.model_id)
-            log.info("queued %d photos for embedding", n)
+            if self.ai.ready():
+                n = embed_image.enqueue_missing(conn, self.ai.model_id)
+                log.info("queued %d photos for embedding", n)
+            if self.faces.ready():
+                n = faces_stage.enqueue_missing(conn, self.faces.model_id)
+                log.info("queued %d photos for face analysis", n)
         finally:
             conn.close()
         self.wake()
+
+    def regroup(self, *, reset: bool = False) -> None:
+        """Run face grouping now (API-triggered); serialised with the GPU thread's runs."""
+        conn = connect(self.paths.db)
+        try:
+            with self._group_lock:
+                run_grouping(conn, self.faces.model_id, reset=reset)
+        finally:
+            conn.close()
+        self.bus.publish("people.changed", {})
 
     @property
     def paused_stages(self) -> list[str]:
@@ -254,34 +283,72 @@ class Scheduler:
             self._pool.shutdown(wait=False, cancel_futures=True)
         self._pool = self._new_pool()
 
-    # ---------- embed thread ----------
-    def _embed_loop(self) -> None:
+    # ---------- GPU thread ----------
+    def _embed_batch(self, conn: sqlite3.Connection) -> bool:
+        if self.is_paused("embed_image") or not self.ai.ready():
+            return False
+        with transaction(conn):
+            jobs = queue.claim(conn, "embed_image", embed_image.BATCH, self.worker_id)
+        if not jobs:
+            return False
+        try:
+            encoder = self.ai.image_encoder()
+            ids, vecs = embed_image.run_batch(
+                conn, self.paths, encoder, self.ai.model_row(conn), self.ai.model_id, jobs
+            )
+            self.ai.on_embedded(ids, vecs)
+        except Exception as e:
+            log.exception("embedding batch failed")
+            with transaction(conn):
+                for job in jobs:
+                    queue.fail(conn, job, f"{type(e).__name__}: {e}", retryable=True)
+            time.sleep(2.0)
+        return True
+
+    def _faces_batch(self, conn: sqlite3.Connection) -> bool:
+        if self.is_paused("faces") or not self.faces.ready():
+            return False
+        with transaction(conn):
+            jobs = queue.claim(conn, "faces", faces_stage.BATCH, self.worker_id)
+        if not jobs:
+            return False
+        try:
+            new_ids = faces_stage.run_batch(conn, self.paths, self.faces.backend(), jobs)
+            if new_ids:
+                with self._group_lock:
+                    assign_to_people(conn, self.faces.model_id, new_ids)
+                self._grouping_dirty = True
+        except Exception as e:
+            log.exception("faces batch failed")
+            with transaction(conn):
+                for job in jobs:
+                    queue.fail(conn, job, f"{type(e).__name__}: {e}", retryable=True)
+            time.sleep(2.0)
+        return True
+
+    def _gpu_loop(self) -> None:
+        """One thread owns GPU work so models never compete for VRAM; stages alternate."""
         conn = connect(self.paths.db)
         try:
             while not self._stop.is_set():
-                if self.is_paused("embed_image") or not self.ai.ready():
-                    self._embed_wake.wait(timeout=2.0)
-                    self._embed_wake.clear()
+                did_embed = self._embed_batch(conn)
+                did_faces = self._faces_batch(conn)
+                if did_embed or did_faces:
+                    self._publish_progress()
                     continue
-                with transaction(conn):
-                    jobs = queue.claim(conn, "embed_image", embed_image.BATCH, self.worker_id)
-                if not jobs:
-                    self._embed_wake.wait(timeout=2.0)
-                    self._embed_wake.clear()
+                if self._grouping_dirty and self.faces.ready() and not self.is_paused("faces"):
+                    self._grouping_dirty = False
+                    try:
+                        with self._group_lock:
+                            res = run_grouping(conn, self.faces.model_id)
+                        if res.assigned or res.new_people:
+                            self.bus.publish("people.changed", {})
+                    except Exception:
+                        log.exception("face grouping failed")
+                    self._publish_progress(force=True)
                     continue
-                try:
-                    encoder = self.ai.image_encoder()
-                    ids, vecs = embed_image.run_batch(
-                        conn, self.paths, encoder, self.ai.model_row(conn), self.ai.model_id, jobs
-                    )
-                    self.ai.on_embedded(ids, vecs)
-                except Exception as e:
-                    log.exception("embedding batch failed")
-                    with transaction(conn):
-                        for job in jobs:
-                            queue.fail(conn, job, f"{type(e).__name__}: {e}", retryable=True)
-                    time.sleep(2.0)
-                self._publish_progress()
+                self._embed_wake.wait(timeout=2.0)
+                self._embed_wake.clear()
         finally:
             conn.close()
 
