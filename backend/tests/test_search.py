@@ -162,3 +162,15 @@ def test_enqueue_missing_backfills(conn: sqlite3.Connection, paths: DataPaths, l
     conn.execute("DELETE FROM jobs WHERE stage='embed_image'")
     assert embed_image.enqueue_missing(conn, "siglip2-b16-256") == 6
     assert embed_image.enqueue_missing(conn, "siglip2-b16-256") == 0  # already queued
+
+
+def test_best_count_splits_at_clear_gap() -> None:
+    from photomind.search.service import best_count
+
+    # four clearly better results, then a cluster of similar ones
+    s = np.array([0.144, 0.142, 0.139, 0.139, 0.096, 0.092, 0.092, 0.091, 0.090])
+    assert best_count(s, median=0.045) == 4
+    # smooth decline: no split
+    s2 = np.linspace(0.12, 0.09, 12)
+    assert best_count(s2, median=0.05) == 12
+    assert best_count(np.array([0.2, 0.1]), median=0.0) == 2

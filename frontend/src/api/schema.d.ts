@@ -998,6 +998,11 @@ export interface components {
             score: number;
             /** Probability */
             probability: number;
+            /**
+             * Best
+             * @default true
+             */
+            best: boolean;
         };
         /** SearchIn */
         SearchIn: {
@@ -1045,6 +1050,11 @@ export interface components {
             latency_ms: number;
             /** Indexed */
             indexed: number;
+            /**
+             * Best Count
+             * @default 0
+             */
+            best_count: number;
         };
         /** SimilarPerson */
         SimilarPerson: {

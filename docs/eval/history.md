@@ -25,3 +25,16 @@ The int8 text tower mainly hurt non-English queries. fp16 equals fp32 at half th
 | **spread β = 0.35 (new)** | 8.4 | 21 | 0.63 | 0.81 | 17 / 15 / 14 |
 
 End to end with the real service (fp16 + spread): mean PL/EN top-5 overlap is **0.71**, and result counts are comparable in both languages. Remaining weak cases: ambiguous words ("łódź" is also a city) and some scene words ("zachód słońca"). Further gains would need local PL→EN query translation or the larger SigLIP 2 So400m model.
+
+## 2026-11-28 — "Best matches" split for compositional queries
+
+"selfie in the car" on a library of mostly selfies: SigLIP ranked the 4 car selfies first (cosine ≈ 0.14), but every other selfie also scored well (≈ 0.09–0.10) on the "selfie" part of the query, so 16 results were shown with no visible distinction.
+
+A hard cut at the largest score gap fixed this query but cut good queries ("sunset", "a man with a beard", "noc") to a single result. So results are now **split, not cut**: a gap ≥ 0.2 × (top − median) separates "Best matches" from "Other possible matches".
+
+| Query | Before | After |
+|---|---|---|
+| selfie in the car | 16 mixed | 4 best (all car selfies) + 12 other |
+| selfie w samochodzie | 17 mixed | 5 best (4 car selfies + 1 screenshot) + 12 other |
+
+The real fix for "X in/with Y" queries is M4: VLM descriptions plus hybrid text search.

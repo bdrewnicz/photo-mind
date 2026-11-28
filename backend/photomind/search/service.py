@@ -35,8 +35,22 @@ ABS_FLOOR = 0.05
 # glasses") queries, and for Polish, whose scores are lower and flatter than English.
 # Tuned with tools/eval/lang_parity.py (see docs/eval/history.md).
 SPREAD_BETA = 0.35
+# Within the kept results, a score gap of at least ELBOW_FRAC * (top - median) splits
+# "best matches" from "other possible matches" (nothing is hidden). Fixes queries like
+# "selfie in the car" in a library of selfies: car selfies stand apart, other selfies follow.
+ELBOW_FRAC = 0.2
 SIMILAR_FLOOR = 0.35
 MAX_RESULTS = 2000
+
+
+def best_count(sorted_scores: np.ndarray, median: float) -> int:
+    """Index of the clearest gap in descending scores, if it is significant."""
+    n = len(sorted_scores)
+    if n < 3:
+        return n
+    gaps = sorted_scores[:-1] - sorted_scores[1:]
+    k = int(np.argmax(gaps))
+    return k + 1 if gaps[k] >= ELBOW_FRAC * (float(sorted_scores[0]) - median) else n
 
 
 @dataclass
@@ -64,6 +78,7 @@ class Hit:
     photo_id: int
     score: float
     probability: float
+    best: bool = True  # above the clearest score gap ("Best matches" vs "Other matches")
 
 
 class AIService:
@@ -156,6 +171,7 @@ class AIService:
         return np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
 
     def _rank(self, q: np.ndarray, cands: np.ndarray, floor: float, adaptive: bool) -> list[Hit]:
+        med = None
         if adaptive:
             _, all_scores = self.index.scores(q, cands)
             if len(all_scores):
@@ -163,7 +179,11 @@ class AIService:
                 floor = max(floor, med + SPREAD_BETA * (float(all_scores.max()) - med))
         ids, scores = self.index.search(q, cands, floor, MAX_RESULTS)
         probs = match_probability(scores)
-        return [Hit(int(i), float(s), float(p)) for i, s, p in zip(ids, scores, probs, strict=True)]
+        n_best = best_count(scores, med) if med is not None else len(scores)
+        return [
+            Hit(int(i), float(s), float(p), k < n_best)
+            for k, (i, s, p) in enumerate(zip(ids, scores, probs, strict=True))
+        ]
 
     def browse(self, conn: sqlite3.Connection, f: Filters) -> list[Hit]:
         """Filter-only search (e.g. "photos of Anna"): newest first, no model needed."""

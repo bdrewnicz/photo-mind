@@ -53,7 +53,7 @@ test('faces are grouped, named, shown on photos and searchable', async () => {
     await win.getByRole('button', { name: 'Search' }).click()
     await win.getByRole('button', { name: '+ Person' }).click()
     await win.getByRole('option', { name: /Osoba Testowa/ }).click()
-    await expect(win.getByText(/\d+ results/)).toBeVisible({ timeout: 30_000 })
+    await expect(win.getByText(/\d+ (results|best match)/)).toBeVisible({ timeout: 30_000 })
     await shot('search-person')
     console.log('screenshots in', tmp)
   } finally {

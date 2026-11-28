@@ -49,7 +49,7 @@ save('text.jpg', (255, 255, 255), lambda d: [d.text((40, 40 + i * 20), 'Lorem ip
     const firstResultName = async (q: string) => {
       await box.fill(q)
       await box.press('Enter')
-      await expect(win.getByText(/\d+ results/)).toBeVisible({ timeout: 30_000 })
+      await expect(win.getByText(/\d+ (results|best match)/)).toBeVisible({ timeout: 30_000 })
       await win.locator('main button[aria-label*="% match"]').first().click()
       const name = await win.locator('aside li').first().innerText()
       await win.getByRole('button', { name: 'Close' }).click()
