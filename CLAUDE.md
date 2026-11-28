@@ -2,7 +2,7 @@
 
 Local-first AI photo indexing and natural-language search (Polish + English) with on-device face grouping.
 
-Status: **planning complete, no application code yet.** Start with milestone **M0 (spikes)** in `docs/DEVELOPMENT_ROADMAP.md`.
+Status: **M1 (library) and M2 (semantic search) implemented; M3 (faces/people) next.** M0 spikes were skipped by decision. Roadmap: `docs/DEVELOPMENT_ROADMAP.md`.
 
 ## Non-negotiables
 
@@ -39,8 +39,10 @@ pnpm dev:backend         # sidecar only: http://127.0.0.1:8765, no token (--dev)
 pnpm dev:web             # Vite dev server against dev:backend (http://localhost:5173)
 pnpm gen:api             # regenerate frontend/src/api/schema.d.ts from FastAPI OpenAPI
 pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e                 # Playwright Electron smoke test (needs a display; WSLg works)
+pnpm e2e                 # Playwright Electron tests (needs a display; WSLg works)
 ```
+
+`PHOTOMIND_DATA_DIR` overrides the data dir. `PHOTOMIND_MODELS_DIR` lets dev and test data dirs share one model download (the search e2e uses `~/.cache/photomind-dev/models` and is skipped if the model is absent).
 
 ## Implementation notes (deviations from the docs, deliberate)
 
@@ -48,6 +50,8 @@ pnpm e2e                 # Playwright Electron smoke test (needs a display; WSLg
 - Worker processes never touch SQLite; they return plain dicts, and the scheduler thread is the single writer of pipeline results.
 - Thumbnails are served over the sidecar's HTTP API (`/api/thumbs/<hash>/<size>?token=`), not a custom `photomind://` protocol, so the same UI runs in a browser for development.
 - The UI uses plain Tailwind components and state-based navigation. shadcn/ui and TanStack Router can come later if needed.
+- Vectors live as fp16 BLOBs in `image_embeddings`; search uses an in-memory fp32 matrix (`search/vector_index.py`), not sqlite-vec. At 200k photos a full scan is about 20 ms, while NumPy fp16 matmul is about 20x slower. sqlite-vec is still loaded and can be revisited if libraries exceed ~1M photos.
+- SigLIP 2 ONNX comes from `onnx-community/siglip2-base-patch16-256-ONNX`, pinned to a revision with SHA-256s. It uses the fp32 vision tower on the GPU and the int8 text tower on the CPU.
 - `openapi-typescript` runs with an isolated TypeScript 5 (`pnpm dlx`), because the repo uses TypeScript 7 (native), which has no JS compiler API.
 
 ## Conventions

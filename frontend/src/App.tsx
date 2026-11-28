@@ -2,19 +2,21 @@ import { useState } from 'react'
 import { useLiveEvents } from './api/events'
 import { StatusBar } from './components/StatusBar'
 import { LibraryView } from './features/library/LibraryView'
+import { SearchView, type SearchMode } from './features/search/SearchView'
 import { FoldersView } from './features/settings/FoldersView'
 
 type Screen = 'library' | 'search' | 'people' | 'settings'
 
 const NAV: { id: Screen; label: string; icon: string; soon?: string }[] = [
   { id: 'library', label: 'Library', icon: '▦' },
-  { id: 'search', label: 'Search', icon: '⌕', soon: 'Natural-language search arrives in M2' },
+  { id: 'search', label: 'Search', icon: '⌕' },
   { id: 'people', label: 'People', icon: '☺', soon: 'Face grouping arrives in M3' },
   { id: 'settings', label: 'Folders', icon: '⚙' },
 ]
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('library')
+  const [searchMode, setSearchMode] = useState<SearchMode | null>(null)
   const progress = useLiveEvents()
   const current = NAV.find((n) => n.id === screen)!
 
@@ -44,7 +46,16 @@ export default function App() {
           ))}
         </nav>
         <main className="min-w-0 flex-1">
-          {screen === 'library' && <LibraryView onGoToSettings={() => setScreen('settings')} />}
+          {screen === 'library' && (
+            <LibraryView
+              onGoToSettings={() => setScreen('settings')}
+              onFindSimilar={(photoId) => {
+                setSearchMode({ kind: 'similar', photoId })
+                setScreen('search')
+              }}
+            />
+          )}
+          {screen === 'search' && <SearchView mode={searchMode} onModeChange={setSearchMode} />}
           {screen === 'settings' && <FoldersView />}
           {current.soon && (
             <div className="flex h-full items-center justify-center text-sm text-zinc-500">{current.soon}</div>

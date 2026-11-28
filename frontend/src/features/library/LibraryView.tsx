@@ -1,31 +1,19 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, thumbUrl, type PhotoItem, type PhotoPage } from '../../api/client'
-import { justifiedLayout } from '../../lib/justified'
+import { useCallback, useMemo, useState } from 'react'
+import { api, type PhotoItem, type PhotoPage } from '../../api/client'
+import { PhotoGrid } from '../../components/PhotoGrid'
 import { PhotoDrawer } from './PhotoDrawer'
 
 const PAGE = 400
-const GAP = 4
-const ROW_HEIGHT = 200
 
-function useContainerWidth(ref: React.RefObject<HTMLElement | null>): number {
-  const [w, setW] = useState(0)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([entry]) => setW(Math.floor(entry.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return w
+interface Props {
+  onGoToSettings: () => void
+  onFindSimilar: (photoId: number) => void
 }
 
-export function LibraryView({ onGoToSettings }: { onGoToSettings: () => void }) {
+export function LibraryView({ onGoToSettings, onFindSimilar }: Props) {
   const [order, setOrder] = useState<'desc' | 'asc'>('desc')
   const [selected, setSelected] = useState<number | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const width = useContainerWidth(scrollRef)
 
   const query = useInfiniteQuery({
     queryKey: ['photos', order],
@@ -40,27 +28,8 @@ export function LibraryView({ onGoToSettings }: { onGoToSettings: () => void }) 
 
   const photos: PhotoItem[] = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data])
   const total = query.data?.pages[0]?.total ?? photos.length
-  const rows = useMemo(
-    () => justifiedLayout(photos.map((p) => p.aspect ?? 1), Math.max(width - 8, 0), ROW_HEIGHT, GAP),
-    [photos, width],
-  )
-
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: (i) => rows[i].height + GAP,
-    overscan: 6,
-  })
-  useEffect(() => virtualizer.measure(), [rows, virtualizer])
-
-  const vItems = virtualizer.getVirtualItems()
-  const lastVisible = vItems.at(-1)?.index ?? 0
-  useEffect(() => {
-    if (lastVisible >= rows.length - 8 && query.hasNextPage && !query.isFetchingNextPage) {
-      void query.fetchNextPage()
-    }
-  }, [lastVisible, rows.length, query])
-
+  const { fetchNextPage } = query
+  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const selectedIdx = selected == null ? -1 : photos.findIndex((p) => p.id === selected)
 
   return (
@@ -84,7 +53,13 @@ export function LibraryView({ onGoToSettings }: { onGoToSettings: () => void }) 
         </div>
       </header>
 
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto px-1 py-1">
+      <PhotoGrid
+        photos={photos}
+        hasMore={!!query.hasNextPage}
+        loadingMore={query.isFetchingNextPage}
+        onLoadMore={loadMore}
+        onSelect={(p) => setSelected(p.id)}
+      >
         {query.isPending && <p className="p-6 text-sm text-zinc-500">Loading…</p>}
         {query.isError && <p className="p-6 text-sm text-red-600">Could not load photos: {query.error.message}</p>}
         {query.isSuccess && photos.length === 0 && (
@@ -101,50 +76,22 @@ export function LibraryView({ onGoToSettings }: { onGoToSettings: () => void }) 
             </button>
           </div>
         )}
-        <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-          {vItems.map((v) => {
-            const row = rows[v.index]
-            let left = 0
-            return (
-              <div
-                key={v.key}
-                style={{ position: 'absolute', top: v.start, left: 4, height: row.height, width: '100%' }}
-              >
-                {row.items.map((it) => {
-                  const p = photos[it.index]
-                  const x = left
-                  left += it.width + GAP
-                  return (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelected(p.id)}
-                      className="absolute overflow-hidden rounded-sm bg-zinc-200 outline-offset-2 focus-visible:outline-2 focus-visible:outline-amber-500 dark:bg-zinc-800"
-                      style={{ left: x, width: it.width, height: row.height }}
-                      aria-label={`Photo ${p.id}`}
-                    >
-                      <img
-                        src={thumbUrl(p.hash, row.height > 256 ? 1024 : 256)}
-                        loading="lazy"
-                        decoding="async"
-                        draggable={false}
-                        className="h-full w-full object-cover"
-                        alt=""
-                      />
-                    </button>
-                  )
-                })}
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      </PhotoGrid>
 
       {selected != null && (
         <PhotoDrawer
           photoId={selected}
           onClose={() => setSelected(null)}
+          onFindSimilar={(id) => {
+            setSelected(null)
+            onFindSimilar(id)
+          }}
           onPrev={selectedIdx > 0 ? () => setSelected(photos[selectedIdx - 1].id) : undefined}
-          onNext={selectedIdx >= 0 && selectedIdx < photos.length - 1 ? () => setSelected(photos[selectedIdx + 1].id) : undefined}
+          onNext={
+            selectedIdx >= 0 && selectedIdx < photos.length - 1
+              ? () => setSelected(photos[selectedIdx + 1].id)
+              : undefined
+          }
         />
       )}
     </div>

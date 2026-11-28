@@ -8,9 +8,10 @@ interface Props {
   onClose: () => void
   onPrev?: () => void
   onNext?: () => void
+  onFindSimilar?: (photoId: number) => void
 }
 
-export function PhotoDrawer({ photoId, onClose, onPrev, onNext }: Props) {
+export function PhotoDrawer({ photoId, onClose, onPrev, onNext, onFindSimilar }: Props) {
   const { data: p, isPending } = useQuery({
     queryKey: ['photo', photoId],
     queryFn: () => api<PhotoDetail>(`/api/photos/${photoId}`),
@@ -88,7 +89,15 @@ export function PhotoDrawer({ photoId, onClose, onPrev, onNext }: Props) {
                 ))}
               </ul>
             </Row>
-            <div className="pt-2">
+            <div className="flex gap-2 pt-2">
+              {onFindSimilar && p.stages.embed_image === 'done' && (
+                <button
+                  onClick={() => onFindSimilar(p.id)}
+                  className="rounded-md bg-amber-500 px-3 py-1.5 text-xs font-medium text-zinc-950 hover:bg-amber-400"
+                >
+                  Find similar
+                </button>
+              )}
               <a
                 href={originalUrl(p.id)}
                 target="_blank"

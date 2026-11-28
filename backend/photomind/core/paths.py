@@ -30,7 +30,9 @@ class DataPaths:
 
     @property
     def models(self) -> Path:
-        return self.root / "models"
+        # Overridable so several data dirs (dev, tests) can share one downloaded copy.
+        override = os.environ.get("PHOTOMIND_MODELS_DIR")
+        return Path(override).expanduser() if override else self.root / "models"
 
     @property
     def logs(self) -> Path:

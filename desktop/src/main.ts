@@ -26,7 +26,8 @@ function createWindow(): void {
 
   // No navigation away from the app; external links open in the OS browser only if http(s).
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (config && url.startsWith(`${config.apiBase}/api/photos/`)) {
+    // Originals open in the OS viewer; licence/source links (https only) in the OS browser.
+    if ((config && url.startsWith(`${config.apiBase}/api/photos/`)) || url.startsWith('https://')) {
       void shell.openExternal(url)
     }
     return { action: 'deny' }

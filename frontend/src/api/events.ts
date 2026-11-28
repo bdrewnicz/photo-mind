@@ -27,6 +27,9 @@ export function useLiveEvents(): JobsSummary | null {
     es.addEventListener('photo.added', invalidateSoon)
     es.addEventListener('scan.finished', invalidateSoon)
     es.addEventListener('library.changed', invalidateSoon)
+    const refreshModels = () => void qc.invalidateQueries({ queryKey: ['models'] })
+    es.addEventListener('model.installed', refreshModels)
+    es.addEventListener('model.failed', refreshModels)
     return () => es.close()
   }, [qc])
 

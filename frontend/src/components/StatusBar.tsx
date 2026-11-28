@@ -3,17 +3,23 @@ import { post, type JobsSummary } from '../api/client'
 
 export function StatusBar({ progress }: { progress: JobsSummary | null }) {
   const ingest = progress?.jobs.ingest ?? {}
-  const pending = (ingest.queued ?? 0) + (ingest.leased ?? 0)
-  const failed = ingest.failed ?? 0
+  const embed = progress?.jobs.embed_image ?? {}
+  const pendingIngest = (ingest.queued ?? 0) + (ingest.leased ?? 0)
+  const pendingEmbed = (embed.queued ?? 0) + (embed.leased ?? 0)
+  const pending = pendingIngest + pendingEmbed
+  const failed = (ingest.failed ?? 0) + (embed.failed ?? 0)
   const paused = progress?.paused.includes('ingest') ?? false
   const scan = progress?.scan as { files_seen?: number } | null | undefined
 
-  const toggle = useMutation({ mutationFn: () => post(`/api/jobs/ingest/${paused ? 'resume' : 'pause'}`) })
-  const retry = useMutation({ mutationFn: () => post('/api/jobs/ingest/retry') })
+  const toggle = useMutation({ mutationFn: () => post(`/api/jobs/all/${paused ? 'resume' : 'pause'}`) })
+  const retry = useMutation({ mutationFn: () => post('/api/jobs/all/retry') })
 
   let text = 'Up to date'
   if (scan) text = `Scanning folders… ${(scan.files_seen ?? 0).toLocaleString()} files found`
-  else if (pending > 0) text = `${paused ? 'Paused' : 'Indexing'} · ${pending.toLocaleString()} photos remaining`
+  else if (pendingIngest > 0)
+    text = `${paused ? 'Paused' : 'Indexing'} · ${pendingIngest.toLocaleString()} photos remaining`
+  else if (pendingEmbed > 0)
+    text = `${paused ? 'Paused' : 'Analysing for search'} · ${pendingEmbed.toLocaleString()} photos remaining`
   else if (!progress) text = 'Connecting…'
 
   return (
