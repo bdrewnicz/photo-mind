@@ -5,10 +5,12 @@ export function StatusBar({ progress }: { progress: JobsSummary | null }) {
   const ingest = progress?.jobs.ingest ?? {}
   const embed = progress?.jobs.embed_image ?? {}
   const faces = progress?.jobs.faces ?? {}
+  const desc = progress?.jobs.describe ?? {}
+  const pendingDesc = (desc.queued ?? 0) + (desc.leased ?? 0)
   const pendingIngest = (ingest.queued ?? 0) + (ingest.leased ?? 0)
   const pendingEmbed = (embed.queued ?? 0) + (embed.leased ?? 0)
   const pendingFaces = (faces.queued ?? 0) + (faces.leased ?? 0)
-  const pending = pendingIngest + pendingEmbed + pendingFaces
+  const pending = pendingIngest + pendingEmbed + pendingFaces + pendingDesc
   const failed = (ingest.failed ?? 0) + (embed.failed ?? 0) + (faces.failed ?? 0)
   const paused = progress?.paused.includes('ingest') ?? false
   const scan = progress?.scan as { files_seen?: number } | null | undefined
@@ -22,6 +24,8 @@ export function StatusBar({ progress }: { progress: JobsSummary | null }) {
     text = `${paused ? 'Paused' : 'Indexing'} · ${pendingIngest.toLocaleString()} photos remaining`
   else if (pendingEmbed > 0 || pendingFaces > 0)
     text = `${paused ? 'Paused' : 'Analysing photos'} · ${Math.max(pendingEmbed, pendingFaces).toLocaleString()} remaining`
+  else if (pendingDesc > 0)
+    text = `${paused ? 'Paused' : 'Writing descriptions'} · ${pendingDesc.toLocaleString()} photos remaining`
   else if (!progress) text = 'Connecting…'
 
   return (

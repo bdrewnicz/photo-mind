@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, bridge, del, post, type Root, type Stats } from '../../api/client'
 import { formatBytes } from '../../lib/format'
 import { FaceSettings } from './FaceSettings'
+import { GeneralSettings } from './GeneralSettings'
 
 export function FoldersView() {
   const qc = useQueryClient()
@@ -32,6 +33,7 @@ export function FoldersView() {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
+      <GeneralSettings />
       <h1 className="text-lg font-semibold">Library folders</h1>
       <p className="mt-1 text-sm text-zinc-500">
         PhotoMind reads these folders and never changes, moves or deletes your files. Removing a folder only removes

@@ -57,6 +57,15 @@ class Place(BaseModel):
     city: str | None
 
 
+class DescriptionOut(BaseModel):
+    lang: str  # language of caption/tags actually returned
+    caption: str
+    tags: list[str]
+    model_id: str
+    translation_pending: bool  # requested language not available yet (shown in English)
+    details: dict[str, Any]  # structured English description
+
+
 class PhotoDetail(BaseModel):
     id: int
     hash: str
@@ -80,6 +89,8 @@ class PhotoDetail(BaseModel):
     place: Place | None = None
     files: list[FileInfo]
     stages: dict[str, str]
+    description: DescriptionOut | None = None
+    description_state: str = "none"  # none|queued|done|failed
 
 
 class JobsSummary(BaseModel):

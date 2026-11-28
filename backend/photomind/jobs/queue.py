@@ -48,8 +48,9 @@ def claim(conn: sqlite3.Connection, stage: str, n: int, worker_id: str, ttl_ms: 
     rows = conn.execute(
         """UPDATE jobs SET state='leased', lease_until=?, worker_id=?, attempts=attempts+1,
                           updated_at=?
-           WHERE id IN (SELECT id FROM jobs WHERE stage=? AND state='queued'
-                        ORDER BY priority, id LIMIT ?)
+           WHERE id IN (SELECT j.id FROM jobs j LEFT JOIN photos p ON p.id = j.photo_id
+                        WHERE j.stage=? AND j.state='queued'
+                        ORDER BY j.priority, p.sort_ts DESC, j.id LIMIT ?)
            RETURNING id, stage, photo_id, file_id, attempts""",
         (t + ttl_ms, worker_id, t, stage, n),
     ).fetchall()

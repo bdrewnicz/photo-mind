@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api, originalUrl, thumbUrl, type PhotoDetail } from '../../api/client'
 import { formatBytes, formatExposure, formatTaken } from '../../lib/format'
+import { DescriptionPanel } from './DescriptionPanel'
 import { FaceImage } from './FaceOverlay'
 
 interface Props {
@@ -55,6 +56,7 @@ export function PhotoDrawer({ photoId, onClose, onPrev, onNext, onFindSimilar }:
           </button>
         </div>
         {isPending && <p className="mt-4 text-zinc-500">Loading…</p>}
+        {p && <DescriptionPanel photo={p} />}
         {p && (
           <dl className="mt-4 space-y-3">
             {p.taken_source !== 'exif' && (

@@ -679,16 +679,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Settings */
+        patch: operations["patch_settings_api_settings_patch"];
+        trace?: never;
+    };
+    "/api/vlm/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull Model
+         * @description User-initiated download of the description model into the local Ollama server.
+         */
+        post: operations["pull_model_api_vlm_pull_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppSettings */
+        AppSettings: {
+            /**
+             * Language
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "pl";
+            /**
+             * Describe Enabled
+             * @default true
+             */
+            describe_enabled: boolean;
+            /**
+             * Vlm Url
+             * @default http://127.0.0.1:11434
+             */
+            vlm_url: string;
+            /**
+             * Vlm Model
+             * @default qwen3.5:9b
+             */
+            vlm_model: string;
+        };
         /** AssignIn */
         AssignIn: {
             /** Person Id */
             person_id?: number | null;
             /** New Person Name */
             new_person_name?: string | null;
+        };
+        /** DescriptionOut */
+        DescriptionOut: {
+            /** Lang */
+            lang: string;
+            /** Caption */
+            caption: string;
+            /** Tags */
+            tags: string[];
+            /** Model Id */
+            model_id: string;
+            /** Translation Pending */
+            translation_pending: boolean;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
         };
         /** FaceOut */
         FaceOut: {
@@ -914,6 +993,12 @@ export interface components {
             stages: {
                 [key: string]: string;
             };
+            description?: components["schemas"]["DescriptionOut"] | null;
+            /**
+             * Description State
+             * @default none
+             */
+            description_state: string;
         };
         /** PhotoItem */
         PhotoItem: {
@@ -1056,6 +1141,30 @@ export interface components {
              */
             best_count: number;
         };
+        /** SettingsOut */
+        SettingsOut: {
+            settings: components["schemas"]["AppSettings"];
+            /** Languages */
+            languages: {
+                [key: string]: string;
+            };
+            vlm: components["schemas"]["VlmStatus"];
+            /** Described */
+            described: number;
+            /** To Describe */
+            to_describe: number;
+        };
+        /** SettingsPatch */
+        SettingsPatch: {
+            /** Language */
+            language?: ("en" | "pl") | null;
+            /** Describe Enabled */
+            describe_enabled?: boolean | null;
+            /** Vlm Url */
+            vlm_url?: string | null;
+            /** Vlm Model */
+            vlm_model?: string | null;
+        };
         /** SimilarPerson */
         SimilarPerson: {
             /** Id */
@@ -1121,6 +1230,34 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VlmStatus */
+        VlmStatus: {
+            /** Reachable */
+            reachable: boolean;
+            /** Version */
+            version?: string | null;
+            /** Model Present */
+            model_present: boolean;
+            /** Error */
+            error?: string | null;
+            /**
+             * Pull State
+             * @default idle
+             */
+            pull_state: string;
+            /**
+             * Pull Completed
+             * @default 0
+             */
+            pull_completed: number;
+            /**
+             * Pull Total
+             * @default 0
+             */
+            pull_total: number;
+            /** Pull Error */
+            pull_error?: string | null;
         };
     };
     responses: never;
@@ -2371,6 +2508,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings_api_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+        };
+    };
+    patch_settings_api_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_model_api_vlm_pull_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ok"];
                 };
             };
         };

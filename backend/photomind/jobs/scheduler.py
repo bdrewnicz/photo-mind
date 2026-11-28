@@ -24,13 +24,16 @@ from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any
 
+from photomind.core import settings as app_settings
 from photomind.core.events import EventBus
 from photomind.core.paths import DataPaths
 from photomind.db.connection import connect, transaction
 from photomind.faces.clustering import assign_to_people, run_grouping
 from photomind.faces.service import FaceService
 from photomind.jobs import queue
+from photomind.models.ollama import Ollama, OllamaError
 from photomind.pipeline.persist import apply_ingest
+from photomind.pipeline.stages import describe as describe_stage
 from photomind.pipeline.stages import embed_image
 from photomind.pipeline.stages import faces as faces_stage
 from photomind.pipeline.stages.ingest import ingest_file
@@ -39,7 +42,7 @@ from photomind.search.service import AIService
 
 log = logging.getLogger(__name__)
 
-STAGES = ("ingest", "embed_image", "faces")
+STAGES = ("ingest", "embed_image", "faces", "describe", "localize")
 PROGRESS_INTERVAL_S = 0.5
 
 
@@ -61,6 +64,8 @@ class Scheduler:
         self.ai = ai
         self.faces = faces
         self._grouping_dirty = True  # run grouping once the faces backlog drains
+        self._vlm_wake = threading.Event()
+        self.vlm_status: dict[str, Any] = {"reachable": False, "version": None, "model_present": False}
         self._group_lock = threading.Lock()
         self.workers = workers or default_workers()
         self._stop = threading.Event()
@@ -95,6 +100,7 @@ class Scheduler:
             (self._scan_loop, "scan"),
             (self._pipeline_loop, "pipeline"),
             (self._gpu_loop, "gpu"),
+            (self._vlm_loop, "vlm"),
         ):
             t = threading.Thread(target=target, name=f"pm-{name}", daemon=True)
             t.start()
@@ -105,6 +111,7 @@ class Scheduler:
         self._scan_cancel.set()
         self._wake.set()
         self._embed_wake.set()
+        self._vlm_wake.set()
         for t in self._threads:
             t.join(timeout=timeout)
         if self._pool is not None:
@@ -145,6 +152,7 @@ class Scheduler:
     def wake(self) -> None:
         self._wake.set()
         self._embed_wake.set()
+        self._vlm_wake.set()
 
     def on_model_installed(self) -> None:
         conn = connect(self.paths.db)
@@ -352,6 +360,74 @@ class Scheduler:
         finally:
             conn.close()
 
+    # ---------- VLM thread (descriptions) ----------
+    def _vlm_check(self, s: app_settings.AppSettings) -> Ollama | None:
+        try:
+            vlm = Ollama(s.vlm_url)
+        except OllamaError as e:
+            self.vlm_status = {"reachable": False, "version": None, "model_present": False, "error": str(e)}
+            return None
+        version = vlm.version()
+        present = version is not None and vlm.has_model(s.vlm_model)
+        was_ready = self.vlm_status.get("reachable") and self.vlm_status.get("model_present")
+        self.vlm_status = {"reachable": version is not None, "version": version, "model_present": present}
+        if present and not was_ready:
+            self.bus.publish("vlm.ready", self.vlm_status)
+        return vlm if present else None
+
+    def _vlm_loop(self) -> None:
+        """Descriptions run one photo at a time on a local Ollama server. Translations of
+        captions (fast, user-visible) go first."""
+        conn = connect(self.paths.db)
+        last_check = 0.0
+        last_enqueue = 0.0
+        vlm: Ollama | None = None
+        try:
+            while not self._stop.is_set():
+                s = app_settings.load(conn)
+                now = time.monotonic()
+                if now - last_check > (5 if vlm is None else 60):
+                    vlm = self._vlm_check(s)
+                    last_check = now
+                if vlm is None or not s.describe_enabled:
+                    self._vlm_wake.wait(timeout=5.0)
+                    self._vlm_wake.clear()
+                    continue
+                client: Ollama = vlm
+                if now - last_enqueue > 30:
+                    describe_stage.enqueue_missing(conn, s.vlm_model)
+                    describe_stage.enqueue_localize(conn, s.language)
+                    last_enqueue = now
+                did = False
+                if not self.is_paused("localize"):
+                    with transaction(conn):
+                        jobs = queue.claim(conn, "localize", 1, self.worker_id)
+                    for job in jobs:
+                        did = True
+                        if describe_stage.localize_one(conn, client, s.vlm_model, job, s.language):
+                            self.bus.publish("photo.described", {"photo_id": job.photo_id})
+                if not did and not self.is_paused("describe"):
+                    with transaction(conn):
+                        jobs = queue.claim(conn, "describe", 1, self.worker_id)
+                    for job in jobs:
+                        did = True
+                        if describe_stage.describe_one(
+                            conn, self.paths, client, s.vlm_model, job, s.language
+                        ):
+                            self.bus.publish("photo.described", {"photo_id": job.photo_id})
+                        elif "not reachable" in str(
+                            conn.execute("SELECT error FROM jobs WHERE id=?", (job.id,)).fetchone() or ""
+                        ):
+                            last_check = 0.0  # re-check the server before the next attempt
+                            vlm = None
+                if did:
+                    self._publish_progress()
+                else:
+                    self._vlm_wake.wait(timeout=10.0)
+                    self._vlm_wake.clear()
+        finally:
+            conn.close()
+
     # ---------- progress ----------
     def _publish_progress(self, force: bool = False) -> None:
         now = time.monotonic()
@@ -368,5 +444,10 @@ class Scheduler:
             return
         self.bus.publish(
             "jobs.progress",
-            {"jobs": summary, "paused": self.paused_stages, "scan": self.current_scan},
+            {
+                "jobs": summary,
+                "paused": self.paused_stages,
+                "scan": self.current_scan,
+                "vlm": self.vlm_status,
+            },
         )

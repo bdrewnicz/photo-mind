@@ -1833,10 +1833,123 @@
           }
         }
       }
+    },
+    "/api/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Get Settings",
+        "operationId": "get_settings_api_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Patch Settings",
+        "operationId": "patch_settings_api_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/vlm/pull": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Pull Model",
+        "description": "User-initiated download of the description model into the local Ollama server.",
+        "operationId": "pull_model_api_vlm_pull_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AppSettings": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "pl"
+            ],
+            "title": "Language",
+            "default": "en"
+          },
+          "describe_enabled": {
+            "type": "boolean",
+            "title": "Describe Enabled",
+            "default": true
+          },
+          "vlm_url": {
+            "type": "string",
+            "title": "Vlm Url",
+            "default": "http://127.0.0.1:11434"
+          },
+          "vlm_model": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Vlm Model",
+            "default": "qwen3.5:9b"
+          }
+        },
+        "type": "object",
+        "title": "AppSettings"
+      },
       "AssignIn": {
         "properties": {
           "person_id": {
@@ -1865,6 +1978,48 @@
         },
         "type": "object",
         "title": "AssignIn"
+      },
+      "DescriptionOut": {
+        "properties": {
+          "lang": {
+            "type": "string",
+            "title": "Lang"
+          },
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "translation_pending": {
+            "type": "boolean",
+            "title": "Translation Pending"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lang",
+          "caption",
+          "tags",
+          "model_id",
+          "translation_pending",
+          "details"
+        ],
+        "title": "DescriptionOut"
       },
       "FaceOut": {
         "properties": {
@@ -2592,6 +2747,21 @@
             },
             "type": "object",
             "title": "Stages"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DescriptionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description_state": {
+            "type": "string",
+            "title": "Description State",
+            "default": "none"
           }
         },
         "type": "object",
@@ -3097,6 +3267,96 @@
         ],
         "title": "SearchOut"
       },
+      "SettingsOut": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/AppSettings"
+          },
+          "languages": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Languages"
+          },
+          "vlm": {
+            "$ref": "#/components/schemas/VlmStatus"
+          },
+          "described": {
+            "type": "integer",
+            "title": "Described"
+          },
+          "to_describe": {
+            "type": "integer",
+            "title": "To Describe"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "languages",
+          "vlm",
+          "described",
+          "to_describe"
+        ],
+        "title": "SettingsOut"
+      },
+      "SettingsPatch": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "pl"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "describe_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Describe Enabled"
+          },
+          "vlm_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vlm Url"
+          },
+          "vlm_model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vlm Model"
+          }
+        },
+        "type": "object",
+        "title": "SettingsPatch"
+      },
       "SimilarPerson": {
         "properties": {
           "id": {
@@ -3293,6 +3553,72 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VlmStatus": {
+        "properties": {
+          "reachable": {
+            "type": "boolean",
+            "title": "Reachable"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "model_present": {
+            "type": "boolean",
+            "title": "Model Present"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "pull_state": {
+            "type": "string",
+            "title": "Pull State",
+            "default": "idle"
+          },
+          "pull_completed": {
+            "type": "integer",
+            "title": "Pull Completed",
+            "default": 0
+          },
+          "pull_total": {
+            "type": "integer",
+            "title": "Pull Total",
+            "default": 0
+          },
+          "pull_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pull Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reachable",
+          "model_present"
+        ],
+        "title": "VlmStatus"
       }
     }
   }
