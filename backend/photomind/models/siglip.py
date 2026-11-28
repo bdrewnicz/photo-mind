@@ -56,8 +56,9 @@ class SiglipTextEncoder:
         self.tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
         self.tok.enable_truncation(max_len)
         self.tok.enable_padding(length=max_len, pad_id=0, pad_token="<pad>")
-        # The int8 text tower is fast on CPU and keeps the GPU free for indexing.
-        self.session = create_session(model_dir / "text_model_int8.onnx", device)
+        # fp16 text tower on CPU (~60 ms/query). The int8 variant was measurably worse for
+        # Polish queries (tools/eval/lang_parity.py), so it is not used.
+        self.session = create_session(model_dir / "text_model_fp16.onnx", device)
         self._lock = threading.Lock()
 
     def encode(self, texts: list[str]) -> np.ndarray:

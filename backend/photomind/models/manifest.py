@@ -60,10 +60,10 @@ SIGLIP2_B16_256 = ModelSpec(
             371992072,
         ),
         ModelFile(
-            "text_model_int8.onnx",
-            _hf(_SIGLIP2_REPO, _SIGLIP2_REV, "onnx/text_model_int8.onnx"),
-            "6f59b39d880c413042314b79302b74d0dd93b273caf8fbfdb1eb2df61a7fefd4",
-            283438275,
+            "text_model_fp16.onnx",
+            _hf(_SIGLIP2_REPO, _SIGLIP2_REV, "onnx/text_model_fp16.onnx"),
+            "80954edffdc689599e5d5bc6a1738380bc9e8139a18e5c8892485f248b6b4890",
+            564862230,
         ),
         ModelFile(
             "tokenizer.json",

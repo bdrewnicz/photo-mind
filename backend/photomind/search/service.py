@@ -30,7 +30,11 @@ from photomind.search.vector_index import VectorIndex, ensure_model_row
 log = logging.getLogger(__name__)
 
 ABS_FLOOR = 0.05
-REL_WINDOW = 0.07
+# Adaptive cut-off: keep photos scoring above median + SPREAD_BETA * (top - median) of this
+# query's score distribution. Works for narrow ("airplane") and broad ("woman wearing
+# glasses") queries, and for Polish, whose scores are lower and flatter than English.
+# Tuned with tools/eval/lang_parity.py (see docs/eval/history.md).
+SPREAD_BETA = 0.35
 SIMILAR_FLOOR = 0.35
 MAX_RESULTS = 2000
 
@@ -151,11 +155,13 @@ class AIService:
         rows = conn.execute(f"SELECT p.id FROM photos p WHERE {' AND '.join(where)}", args).fetchall()
         return np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
 
-    def _rank(self, q: np.ndarray, cands: np.ndarray, floor: float, rel: float | None) -> list[Hit]:
+    def _rank(self, q: np.ndarray, cands: np.ndarray, floor: float, adaptive: bool) -> list[Hit]:
+        if adaptive:
+            _, all_scores = self.index.scores(q, cands)
+            if len(all_scores):
+                med = float(np.median(all_scores))
+                floor = max(floor, med + SPREAD_BETA * (float(all_scores.max()) - med))
         ids, scores = self.index.search(q, cands, floor, MAX_RESULTS)
-        if rel is not None and len(scores):
-            keep = scores >= scores[0] - rel
-            ids, scores = ids[keep], scores[keep]
         probs = match_probability(scores)
         return [Hit(int(i), float(s), float(p)) for i, s, p in zip(ids, scores, probs, strict=True)]
 
@@ -182,7 +188,7 @@ class AIService:
         if hits is None:
             self.ensure_index()
             q = self.text_encoder().encode_query(query)
-            hits = self._rank(q, self._candidates(conn, f), ABS_FLOOR, REL_WINDOW)
+            hits = self._rank(q, self._candidates(conn, f), ABS_FLOOR, adaptive=True)
             self._remember(key, hits)
         ms = int((time.perf_counter() - t0) * 1000)
         return hits, ms
@@ -193,7 +199,7 @@ class AIService:
         if v is None:
             return None
         hits = self._rank(
-            v / max(float(np.linalg.norm(v)), 1e-12), self._candidates(conn, f), SIMILAR_FLOOR, None
+            v / max(float(np.linalg.norm(v)), 1e-12), self._candidates(conn, f), SIMILAR_FLOOR, adaptive=False
         )
         return [h for h in hits if h.photo_id != photo_id]
 
