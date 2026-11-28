@@ -23,6 +23,7 @@ Rating: **Likelihood** (L/M/H) × **Impact** (L/M/H). Sorted by severity.
 | R17 | **Sensitive inferences by the VLM** (age, ethnicity, identity guesses) | M | M | Prompt and schema forbid them; the schema has no such fields; automated output checks; only "apparent age group" (child/adult/senior) for search usefulness. | M4 |
 | R18 | **Dev environment limits** (WSL has 10 GB RAM and 4 cores; Python 3.14 is the system default) | H | L | `uv` pins Python 3.12/3.13; raise WSL memory/cores in `.wslconfig`; keep large libraries on the Linux FS for development. | M0 |
 | R19 | **Thumbnail cache size** (~20 GB at 200k with 1024 previews) | M | L | Configurable preview size or generate-on-demand; cache location setting; show an estimate up front; previews used only for AI can be deleted after processing (setting). | M1, M6 |
+| R21 | **Face grouping memory at scale**: average-linkage agglomerative clustering is O(n²) for unassigned faces | M | M | Each pass is capped at 15k faces (largest first; later passes pick up the rest), and incremental assignment handles most new faces without clustering. Replace with kNN graph + Leiden if backlogs exceed ~50k faces. | M3+ |
 | R20 | **Electron security** (renderer compromise → filesystem) | L | H | contextIsolation, sandbox, no nodeIntegration, strict CSP, a minimal typed preload API, a token-protected local API. | M1 |
 
 ## Key trade-offs made

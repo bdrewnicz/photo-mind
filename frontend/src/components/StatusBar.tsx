@@ -4,10 +4,12 @@ import { post, type JobsSummary } from '../api/client'
 export function StatusBar({ progress }: { progress: JobsSummary | null }) {
   const ingest = progress?.jobs.ingest ?? {}
   const embed = progress?.jobs.embed_image ?? {}
+  const faces = progress?.jobs.faces ?? {}
   const pendingIngest = (ingest.queued ?? 0) + (ingest.leased ?? 0)
   const pendingEmbed = (embed.queued ?? 0) + (embed.leased ?? 0)
-  const pending = pendingIngest + pendingEmbed
-  const failed = (ingest.failed ?? 0) + (embed.failed ?? 0)
+  const pendingFaces = (faces.queued ?? 0) + (faces.leased ?? 0)
+  const pending = pendingIngest + pendingEmbed + pendingFaces
+  const failed = (ingest.failed ?? 0) + (embed.failed ?? 0) + (faces.failed ?? 0)
   const paused = progress?.paused.includes('ingest') ?? false
   const scan = progress?.scan as { files_seen?: number } | null | undefined
 
@@ -18,8 +20,8 @@ export function StatusBar({ progress }: { progress: JobsSummary | null }) {
   if (scan) text = `Scanning folders… ${(scan.files_seen ?? 0).toLocaleString()} files found`
   else if (pendingIngest > 0)
     text = `${paused ? 'Paused' : 'Indexing'} · ${pendingIngest.toLocaleString()} photos remaining`
-  else if (pendingEmbed > 0)
-    text = `${paused ? 'Paused' : 'Analysing for search'} · ${pendingEmbed.toLocaleString()} photos remaining`
+  else if (pendingEmbed > 0 || pendingFaces > 0)
+    text = `${paused ? 'Paused' : 'Analysing photos'} · ${Math.max(pendingEmbed, pendingFaces).toLocaleString()} remaining`
   else if (!progress) text = 'Connecting…'
 
   return (

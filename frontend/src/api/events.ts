@@ -30,6 +30,11 @@ export function useLiveEvents(): JobsSummary | null {
     const refreshModels = () => void qc.invalidateQueries({ queryKey: ['models'] })
     es.addEventListener('model.installed', refreshModels)
     es.addEventListener('model.failed', refreshModels)
+    es.addEventListener('people.changed', () => {
+      void qc.invalidateQueries({ queryKey: ['people'] })
+      void qc.invalidateQueries({ queryKey: ['person'] })
+      void qc.invalidateQueries({ queryKey: ['photo-faces'] })
+    })
     return () => es.close()
   }, [qc])
 

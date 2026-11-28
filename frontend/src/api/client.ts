@@ -7,6 +7,9 @@ export type PhotoDetail = Schemas['PhotoDetail']
 export type Root = Schemas['Root']
 export type JobsSummary = Schemas['JobsSummary']
 export type Stats = Schemas['Stats']
+export type Person = Schemas['PersonOut']
+export type Face = Schemas['FaceOut']
+export type SimilarPerson = Schemas['SimilarPerson']
 
 interface Bridge {
   apiBase: string
@@ -67,3 +70,4 @@ export function withToken(path: string): string {
 export const thumbUrl = (hash: string, size: 256 | 1024) => withToken(`/api/thumbs/${hash}/${size}`)
 export const originalUrl = (photoId: number) => withToken(`/api/photos/${photoId}/original`)
 export const eventsUrl = () => withToken('/api/events')
+export const faceCropUrl = (faceId: number) => withToken(`/api/faces/${faceId}/crop`)

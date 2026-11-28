@@ -38,7 +38,7 @@ save('text.jpg', (255, 255, 255), lambda d: [d.text((40, 40 + i * 20), 'Lorem ip
   })
   try {
     const win = await app.firstWindow()
-    await win.getByRole('button', { name: 'Folders' }).click()
+    await win.getByRole('button', { name: 'Settings' }).click()
     await win.getByLabel('Folder path').fill(photos)
     await win.getByRole('button', { name: 'Add folder' }).click()
     await expect(win.getByText('Up to date')).toBeVisible({ timeout: 90_000 })
