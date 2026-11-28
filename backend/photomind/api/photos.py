@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import sqlite3
 from pathlib import Path
 from typing import Annotated, Literal
@@ -11,7 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from photomind.api.deps import AppState, db, state
-from photomind.api.schemas import FileInfo, PhotoDetail, PhotoItem, PhotoPage, Place
+from photomind.api.schemas import DescriptionOut, FileInfo, PhotoDetail, PhotoItem, PhotoPage, Place
+from photomind.core import settings as app_settings
 from photomind.media.thumbs import SIZES
 from photomind.search.filters import people_clause
 
@@ -103,7 +105,7 @@ def list_photos(
 
 
 @router.get("/photos/{photo_id}", response_model=PhotoDetail)
-def photo_detail(photo_id: int, conn: Conn) -> PhotoDetail:
+def photo_detail(photo_id: int, conn: Conn, st: St) -> PhotoDetail:
     r = conn.execute(
         """SELECT p.*, m.camera_make, m.camera_model, m.lens, m.focal_mm, m.aperture, m.exposure_s,
                   m.iso, m.gps_lat, m.gps_lon, pl.country_code, pl.admin1, pl.admin2, pl.city,
@@ -131,6 +133,15 @@ def photo_detail(photo_id: int, conn: Conn) -> PhotoDetail:
     stages = {
         s: st for s, st in conn.execute("SELECT stage, state FROM stage_status WHERE photo_id=?", (photo_id,))
     }
+    description, description_state = _description(conn, photo_id)
+    # The photo the user is looking at jumps the description / translation queue.
+    bumped = conn.execute(
+        "UPDATE jobs SET priority=10 WHERE photo_id=? AND stage IN ('describe','localize') "
+        "AND state='queued' AND priority > 10",
+        (photo_id,),
+    ).rowcount
+    if bumped:
+        st.scheduler.wake()
     place = None
     if r["place_id"] is not None:
         place = Place(country_code=r["country_code"], admin1=r["admin1"], admin2=r["admin2"], city=r["city"])
@@ -157,7 +168,40 @@ def photo_detail(photo_id: int, conn: Conn) -> PhotoDetail:
         place=place,
         files=files,
         stages=stages,
+        description=description,
+        description_state=description_state,
     )
+
+
+def _description(conn: sqlite3.Connection, photo_id: int) -> tuple[DescriptionOut | None, str]:
+    lang = app_settings.load(conn).language
+    d = conn.execute(
+        "SELECT caption, data_json, model_id, created_at FROM descriptions WHERE photo_id=?", (photo_id,)
+    ).fetchone()
+    if d is None:
+        job = conn.execute(
+            "SELECT state FROM jobs WHERE stage='describe' AND photo_id=?", (photo_id,)
+        ).fetchone()
+        state = "failed" if job and job[0] == "failed" else ("queued" if job else "none")
+        return None, state
+    details = json.loads(d["data_json"])
+    out = DescriptionOut(
+        lang="en",
+        caption=d["caption"],
+        tags=details.get("tags", []),
+        model_id=d["model_id"],
+        translation_pending=lang != "en",
+        details=details,
+    )
+    if lang != "en":
+        loc = conn.execute(
+            "SELECT caption, tags_json, source_at FROM description_i18n WHERE photo_id=? AND lang=?",
+            (photo_id, lang),
+        ).fetchone()
+        if loc is not None and loc["source_at"] == d["created_at"]:
+            out.lang, out.caption, out.tags = lang, loc["caption"], json.loads(loc["tags_json"])
+            out.translation_pending = False
+    return out, "done"
 
 
 _IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}

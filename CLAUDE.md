@@ -2,7 +2,7 @@
 
 Local-first AI photo indexing and natural-language search (Polish + English) with on-device face grouping.
 
-Status: **MVP implemented: M1 (library), M2 (semantic search), M3 (faces/people).** Next is M4 (VLM descriptions + hybrid search). M0 spikes were skipped by decision. Roadmap: `docs/DEVELOPMENT_ROADMAP.md`.
+Status: **MVP (M1–M3) implemented; M4 in progress: VLM photo descriptions are done, hybrid search over descriptions (text embeddings + FTS + RRF) is next.** M0 spikes were skipped by decision. Roadmap: `docs/DEVELOPMENT_ROADMAP.md`.
 
 ## Non-negotiables
 
@@ -42,6 +42,9 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                 # Playwright Electron tests (needs a display; WSLg works)
 ```
 
+Descriptions need a local Ollama server. Dev install (no sudo) lives in `~/.local/ollama`:
+`OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ~/.local/ollama/bin/ollama serve` (model `qwen3.5:9b`, pulled from Settings or with `ollama pull`). The app only accepts loopback Ollama URLs.
+
 `PHOTOMIND_DATA_DIR` overrides the data dir. The People e2e runs only with `PHOTOMIND_E2E_FACES_DIR=<local folder with faces>`; personal photos are never committed. `PHOTOMIND_MODELS_DIR` lets dev and test data dirs share one model download (the search e2e uses `~/.cache/photomind-dev/models` and is skipped if the model is absent).
 
 ## Implementation notes (deviations from the docs, deliberate)
@@ -55,6 +58,7 @@ pnpm e2e                 # Playwright Electron tests (needs a display; WSLg work
 - Face grouping (`faces/clustering.py`): new faces attach to existing people by mean top-3 exemplar similarity with a margin; ambiguous ones become suggestions. Unmatched faces form new people with **average-linkage agglomerative** clustering (cosine, per-backend threshold). HDBSCAN over-split badly on real photos (12 groups for 2 people). Agglomerative is O(n²) in memory, so a pass is capped at 15k faces; revisit (kNN graph + Leiden) for very large backlogs.
 - Faces use the 1024 preview (no second detection pass on originals yet). `photo_people` is a SQL view, not a trigger-maintained table.
 - A GPU thread (`Scheduler._gpu_loop`) alternates `embed_image` and `faces` batches, and runs grouping once the backlog drains.
+- Descriptions (`pipeline/stages/describe.py`): the VLM returns a structured **English** `DescriptionV1`. It uses a strict JSON schema with all fields required (otherwise only the caption gets filled) and puts `caption` last (otherwise it is written before the details and comes out terse). The readable caption and tags are translated into the settings language by a text-only `localize` stage, so switching language never re-analyses images. The VLM thread runs translations first; the photo being viewed jumps the queue; otherwise newest photos come first.
 - `openapi-typescript` runs with an isolated TypeScript 5 (`pnpm dlx`), because the repo uses TypeScript 7 (native), which has no JS compiler API.
 
 ## Conventions

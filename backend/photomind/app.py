@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
 from photomind import __version__
-from photomind.api import events, library, models, people, photos, search
+from photomind.api import events, library, models, people, photos, search, settings
 from photomind.api.deps import AppState
 from photomind.api.schemas import Health
 from photomind.core.events import EventBus
@@ -88,4 +88,5 @@ def create_app(
     app.include_router(search.router)
     app.include_router(models.router)
     app.include_router(people.router)
+    app.include_router(settings.router)
     return app
