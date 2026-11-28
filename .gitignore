@@ -27,3 +27,9 @@ Thumbs.db
 .idea/
 .vscode/
 .env
+
+# build / test output
+frontend/dist/
+desktop/dist/
+desktop/test-results/
+playwright-report/
