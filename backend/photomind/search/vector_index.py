@@ -104,20 +104,23 @@ class VectorIndex:
             i = self._pos.get(photo_id)
             return None if i is None else self._mat[i].copy()
 
-    def search(
-        self, q: np.ndarray, candidates: np.ndarray | None, min_score: float, limit: int
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Return (photo_ids, scores) sorted by score desc. `candidates`: allowed photo ids."""
+    def scores(self, q: np.ndarray, candidates: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+        """Unsorted (photo_ids, cosine scores) for all allowed photos."""
         with self._lock:
             self._compact()
             if len(self._ids) == 0:
                 return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float32)
             all_scores = self._mat @ np.asarray(q, dtype=np.float32)
             if candidates is None:
-                ids, scores = self._ids, all_scores
-            else:
-                pos = self._positions(np.asarray(candidates, dtype=np.int64))
-                ids, scores = self._ids[pos], all_scores[pos]
+                return self._ids, all_scores
+            pos = self._positions(np.asarray(candidates, dtype=np.int64))
+            return self._ids[pos], all_scores[pos]
+
+    def search(
+        self, q: np.ndarray, candidates: np.ndarray | None, min_score: float, limit: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return (photo_ids, scores) sorted by score desc. `candidates`: allowed photo ids."""
+        ids, scores = self.scores(q, candidates)
         keep = scores >= min_score
         ids, scores = ids[keep], scores[keep]
         if len(scores) > limit:

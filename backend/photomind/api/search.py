@@ -33,6 +33,7 @@ class SearchIn(BaseModel):
 class SearchHit(PhotoItem):
     score: float
     probability: float
+    best: bool = True
 
 
 class SearchOut(BaseModel):
@@ -41,6 +42,7 @@ class SearchOut(BaseModel):
     next_offset: int | None
     latency_ms: int
     indexed: int  # photos with an embedding (search coverage)
+    best_count: int = 0  # leading results that are clearly better than the rest
 
 
 def _hydrate(conn: sqlite3.Connection, hits: list[Hit]) -> list[SearchHit]:
@@ -69,6 +71,7 @@ def _hydrate(conn: sqlite3.Connection, hits: list[Hit]) -> list[SearchHit]:
                 taken_offset=r["taken_offset"],
                 score=round(h.score, 4),
                 probability=round(h.probability, 4),
+                best=h.best,
             )
         )
     return out
@@ -112,6 +115,7 @@ def search(body: SearchIn, conn: Conn, st: St) -> SearchOut:
         next_offset=end if end < len(hits) else None,
         latency_ms=ms,
         indexed=len(st.ai.index),
+        best_count=sum(1 for h in hits if h.best),
     )
 
 

@@ -212,6 +212,8 @@ export function SearchView({ mode, onModeChange }: Props) {
         onSelect={(p) => setSelected(p.id)}
         label={needsModel ? (p) => `Photo, ${Math.round(p.probability * 100)}% match` : undefined}
         badge={needsModel ? (p) => <MatchBadge hit={p} /> : undefined}
+        breakAfter={needsModel && first && first.best_count < first.total ? first.best_count : undefined}
+        breakLabel="Other possible matches"
       >
         {setup}
         {!active && !setup && (
@@ -235,7 +237,10 @@ export function SearchView({ mode, onModeChange }: Props) {
           <p className="px-5 py-2 text-xs text-zinc-500">
             {first.total === 0
               ? 'No matching photos. Try describing the scene differently.'
-              : `${first.total.toLocaleString()} results${first.latency_ms ? ` · ${first.latency_ms} ms` : ''}`}
+              : needsModel && first.best_count < first.total
+                ? `${first.best_count.toLocaleString()} best matches, ${(first.total - first.best_count).toLocaleString()} other possible matches`
+                : `${first.total.toLocaleString()} results`}
+            {first.total > 0 && first.latency_ms ? ` · ${first.latency_ms} ms` : ''}
             {coverage && <span className="ml-2 text-amber-700 dark:text-amber-500">{coverage}</span>}
           </p>
         )}

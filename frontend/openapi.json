@@ -2942,6 +2942,11 @@
           "probability": {
             "type": "number",
             "title": "Probability"
+          },
+          "best": {
+            "type": "boolean",
+            "title": "Best",
+            "default": true
           }
         },
         "type": "object",
@@ -3075,6 +3080,11 @@
           "indexed": {
             "type": "integer",
             "title": "Indexed"
+          },
+          "best_count": {
+            "type": "integer",
+            "title": "Best Count",
+            "default": 0
           }
         },
         "type": "object",
