@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, bridge, del, post, type Root, type Stats } from '../../api/client'
 import { formatBytes } from '../../lib/format'
+import { FaceSettings } from './FaceSettings'
 
 export function FoldersView() {
   const qc = useQueryClient()
@@ -106,6 +107,7 @@ export function FoldersView() {
           <Stat label="Thumbnail cache" value={formatBytes(stats.data.thumbs_bytes)} />
         </div>
       )}
+      <FaceSettings />
     </div>
   )
 }

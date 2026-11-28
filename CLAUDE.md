@@ -2,7 +2,7 @@
 
 Local-first AI photo indexing and natural-language search (Polish + English) with on-device face grouping.
 
-Status: **M1 (library) and M2 (semantic search) implemented; M3 (faces/people) next.** M0 spikes were skipped by decision. Roadmap: `docs/DEVELOPMENT_ROADMAP.md`.
+Status: **MVP implemented: M1 (library), M2 (semantic search), M3 (faces/people).** Next is M4 (VLM descriptions + hybrid search). M0 spikes were skipped by decision. Roadmap: `docs/DEVELOPMENT_ROADMAP.md`.
 
 ## Non-negotiables
 
@@ -42,7 +42,7 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                 # Playwright Electron tests (needs a display; WSLg works)
 ```
 
-`PHOTOMIND_DATA_DIR` overrides the data dir. `PHOTOMIND_MODELS_DIR` lets dev and test data dirs share one model download (the search e2e uses `~/.cache/photomind-dev/models` and is skipped if the model is absent).
+`PHOTOMIND_DATA_DIR` overrides the data dir. The People e2e runs only with `PHOTOMIND_E2E_FACES_DIR=<local folder with faces>`; personal photos are never committed. `PHOTOMIND_MODELS_DIR` lets dev and test data dirs share one model download (the search e2e uses `~/.cache/photomind-dev/models` and is skipped if the model is absent).
 
 ## Implementation notes (deviations from the docs, deliberate)
 
@@ -52,6 +52,9 @@ pnpm e2e                 # Playwright Electron tests (needs a display; WSLg work
 - The UI uses plain Tailwind components and state-based navigation. shadcn/ui and TanStack Router can come later if needed.
 - Vectors live as fp16 BLOBs in `image_embeddings`; search uses an in-memory fp32 matrix (`search/vector_index.py`), not sqlite-vec. At 200k photos a full scan is about 20 ms, while NumPy fp16 matmul is about 20x slower. sqlite-vec is still loaded and can be revisited if libraries exceed ~1M photos.
 - SigLIP 2 ONNX comes from `onnx-community/siglip2-base-patch16-256-ONNX`, pinned to a revision with SHA-256s. It uses the fp32 vision tower on the GPU and the int8 text tower on the CPU.
+- Face grouping (`faces/clustering.py`): new faces attach to existing people by mean top-3 exemplar similarity with a margin; ambiguous ones become suggestions. Unmatched faces form new people with **average-linkage agglomerative** clustering (cosine, per-backend threshold). HDBSCAN over-split badly on real photos (12 groups for 2 people). Agglomerative is O(n²) in memory, so a pass is capped at 15k faces; revisit (kNN graph + Leiden) for very large backlogs.
+- Faces use the 1024 preview (no second detection pass on originals yet). `photo_people` is a SQL view, not a trigger-maintained table.
+- A GPU thread (`Scheduler._gpu_loop`) alternates `embed_image` and `faces` batches, and runs grouping once the backlog drains.
 - `openapi-typescript` runs with an isolated TypeScript 5 (`pnpm dlx`), because the repo uses TypeScript 7 (native), which has no JS compiler API.
 
 ## Conventions

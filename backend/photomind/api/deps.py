@@ -9,6 +9,7 @@ from fastapi import Request
 from photomind.core.events import EventBus
 from photomind.core.paths import DataPaths
 from photomind.db.connection import connect
+from photomind.faces.service import FaceService
 from photomind.jobs.scheduler import Scheduler
 from photomind.search.service import AIService
 
@@ -19,6 +20,7 @@ class AppState:
     bus: EventBus
     scheduler: Scheduler
     ai: AIService
+    faces: FaceService
     token: str | None
 
 

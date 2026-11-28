@@ -54,7 +54,7 @@ def list_models(st: St) -> list[ModelOut]:
                 installing=prog.get("state") == "running",
                 downloaded=prog.get("done"),  # type: ignore[arg-type]
                 error=prog.get("error"),  # type: ignore[arg-type]
-                active=mid == st.ai.model_id,
+                active=mid in (st.ai.model_id, st.faces.model_id),
             )
         )
     return out
@@ -85,7 +85,7 @@ def install(model_id: str, body: InstallIn, st: St) -> Ok:
             st.ai.models.install(model_id, accept_license=body.accept_license, on_progress=progress)
             _installing[model_id] = {"state": "done", "done": spec.total_size, "error": None}
             st.bus.publish("model.installed", {"id": model_id})
-            if model_id == st.ai.model_id:
+            if model_id in (st.ai.model_id, st.faces.model_id):
                 st.scheduler.on_model_installed()
         except (ModelError, OSError) as e:
             log.warning("model install failed: %s", e)

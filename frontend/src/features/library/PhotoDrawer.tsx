@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api, originalUrl, thumbUrl, type PhotoDetail } from '../../api/client'
 import { formatBytes, formatExposure, formatTaken } from '../../lib/format'
+import { FaceImage } from './FaceOverlay'
 
 interface Props {
   photoId: number
@@ -38,14 +39,7 @@ export function PhotoDrawer({ photoId, onClose, onPrev, onNext, onFindSimilar }:
   return (
     <div className="fixed inset-0 z-20 flex bg-black/85" role="dialog" aria-modal="true" aria-label="Photo details">
       <div className="relative flex min-w-0 flex-1 items-center justify-center p-6" onClick={onClose}>
-        {p && (
-          <img
-            src={thumbUrl(p.hash, 1024)}
-            alt=""
-            className="max-h-full max-w-full object-contain shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          />
-        )}
+        {p && <FaceImage key={p.id} photoId={p.id} src={thumbUrl(p.hash, 1024)} />}
         {onPrev && (
           <NavButton side="left" label="Previous photo" onClick={onPrev} />
         )}

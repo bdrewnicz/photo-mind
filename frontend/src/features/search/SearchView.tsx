@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { api, post, thumbUrl, type PhotoDetail, type Root, type Schemas, type Stats } from '../../api/client'
+import { PeoplePicker } from '../../components/PeoplePicker'
 import { PhotoGrid } from '../../components/PhotoGrid'
 import { PhotoDrawer } from '../library/PhotoDrawer'
-import { ModelSetup } from './ModelSetup'
-import { useImageTextModel } from './useModels'
+import { ModelSetup } from '../models/ModelSetup'
+import { useImageTextModel } from '../models/useModels'
 
 type SearchOut = Schemas['SearchOut']
 type SearchHit = Schemas['SearchHit']
@@ -44,6 +45,8 @@ export function SearchView({ mode, onModeChange }: Props) {
   const [to, setTo] = useState('')
   const [rootId, setRootId] = useState<number | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
+  const [personIds, setPersonIds] = useState<number[]>([])
+  const [personMode, setPersonMode] = useState<'all' | 'any'>('all')
 
   const roots = useQuery({ queryKey: ['roots'], queryFn: () => api<Root[]>('/api/roots') })
   const reference = useQuery({
@@ -54,15 +57,20 @@ export function SearchView({ mode, onModeChange }: Props) {
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/api/stats') })
   const [dateFrom, dateTo] = dateRange(preset, from, to)
   const ready = model.data?.installed === true
+  const q = mode?.kind === 'text' ? mode.q : ''
+  const needsModel = mode?.kind === 'similar' || q !== ''
+  const active = mode?.kind === 'similar' || q !== '' || personIds.length > 0
 
   const results = useInfiniteQuery({
-    queryKey: ['search', mode, dateFrom, dateTo, rootId],
-    enabled: ready && mode != null,
+    queryKey: ['search', mode, dateFrom, dateTo, rootId, personIds, personMode],
+    enabled: active && (ready || !needsModel),
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
-      if (mode!.kind === 'similar') return api<SearchOut>(`/api/photos/${mode!.photoId}/similar?limit=300`)
+      if (mode?.kind === 'similar') return api<SearchOut>(`/api/photos/${mode.photoId}/similar?limit=300`)
       return post<SearchOut>('/api/search', {
-        q: mode!.q,
+        q,
+        person_ids: personIds,
+        person_mode: personMode,
         date_from: dateFrom,
         date_to: dateTo,
         root_id: rootId,
@@ -85,7 +93,18 @@ export function SearchView({ mode, onModeChange }: Props) {
     onModeChange(t ? { kind: 'text', q: t } : null)
   }
 
-  if (model.data && !ready) return <ModelSetup model={model.data} />
+  const setup =
+    model.data && !ready && (needsModel || !active) ? (
+      <div className="px-4 py-6">
+        <ModelSetup
+          model={model.data}
+          title="Set up search by description"
+          description="Searching by what is in a photo needs a one-time download of the image-understanding model. After that, everything runs on this computer and works offline. Your photos are never uploaded. Filtering by people works without it."
+          action="Download and enable search"
+          compact
+        />
+      </div>
+    ) : null
 
   const coverage =
     first && stats.data && first.indexed < stats.data.photos
@@ -118,6 +137,15 @@ export function SearchView({ mode, onModeChange }: Props) {
             Search
           </button>
         </form>
+
+        {mode?.kind !== 'similar' && (
+          <PeoplePicker
+            selected={personIds}
+            onChange={setPersonIds}
+            mode={personMode}
+            onModeChange={setPersonMode}
+          />
+        )}
 
         {mode?.kind !== 'similar' && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -182,10 +210,11 @@ export function SearchView({ mode, onModeChange }: Props) {
         loadingMore={results.isFetchingNextPage}
         onLoadMore={loadMore}
         onSelect={(p) => setSelected(p.id)}
-        label={(p) => `Photo, ${Math.round(p.probability * 100)}% match`}
-        badge={(p) => <MatchBadge hit={p} />}
+        label={needsModel ? (p) => `Photo, ${Math.round(p.probability * 100)}% match` : undefined}
+        badge={needsModel ? (p) => <MatchBadge hit={p} /> : undefined}
       >
-        {mode == null && (
+        {setup}
+        {!active && !setup && (
           <div className="mx-auto mt-20 max-w-lg text-center">
             <p className="text-lg font-medium">Search your photos by describing them</p>
             <p className="mt-2 text-sm text-zinc-500">Polish or English. Everything is processed on this computer.</p>

@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse
 from photomind.api.deps import AppState, db, state
 from photomind.api.schemas import FileInfo, PhotoDetail, PhotoItem, PhotoPage, Place
 from photomind.media.thumbs import SIZES
+from photomind.search.filters import people_clause
 
 router = APIRouter(prefix="/api", tags=["photos"])
 Conn = Annotated[sqlite3.Connection, Depends(db)]
@@ -40,10 +41,20 @@ def list_photos(
     root_id: int | None = None,
     date_from: int | None = None,
     date_to: int | None = None,
+    person: Annotated[list[int] | None, Query()] = None,
+    person_mode: Literal["all", "any"] = "all",
+    min_people: int | None = None,
     with_total: bool = False,
 ) -> PhotoPage:
     where = ["p.status='active'"]
     args: list[object] = []
+    if person:
+        sql, a = people_clause(person, person_mode)
+        where.append(sql)
+        args += a
+    if min_people is not None:
+        where.append("p.face_count >= ?")
+        args.append(min_people)
     if root_id is not None:
         where.append(
             "EXISTS (SELECT 1 FROM files f WHERE f.photo_id=p.id AND f.root_id=? AND f.status='present')"

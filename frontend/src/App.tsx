@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveEvents } from './api/events'
 import { StatusBar } from './components/StatusBar'
 import { LibraryView } from './features/library/LibraryView'
+import { PeopleView } from './features/people/PeopleView'
 import { SearchView, type SearchMode } from './features/search/SearchView'
 import { FoldersView } from './features/settings/FoldersView'
 
@@ -10,8 +11,8 @@ type Screen = 'library' | 'search' | 'people' | 'settings'
 const NAV: { id: Screen; label: string; icon: string; soon?: string }[] = [
   { id: 'library', label: 'Library', icon: '▦' },
   { id: 'search', label: 'Search', icon: '⌕' },
-  { id: 'people', label: 'People', icon: '☺', soon: 'Face grouping arrives in M3' },
-  { id: 'settings', label: 'Folders', icon: '⚙' },
+  { id: 'people', label: 'People', icon: '☺' },
+  { id: 'settings', label: 'Settings', icon: '⚙' },
 ]
 
 export default function App() {
@@ -56,6 +57,7 @@ export default function App() {
             />
           )}
           {screen === 'search' && <SearchView mode={searchMode} onModeChange={setSearchMode} />}
+          {screen === 'people' && <PeopleView />}
           {screen === 'settings' && <FoldersView />}
           {current.soon && (
             <div className="flex h-full items-center justify-center text-sm text-zinc-500">{current.soon}</div>

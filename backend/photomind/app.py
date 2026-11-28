@@ -12,13 +12,14 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
 from photomind import __version__
-from photomind.api import events, library, models, photos, search
+from photomind.api import events, library, models, people, photos, search
 from photomind.api.deps import AppState
 from photomind.api.schemas import Health
 from photomind.core.events import EventBus
 from photomind.core.paths import DataPaths
 from photomind.db.connection import connect
 from photomind.db.migrate import migrate
+from photomind.faces.service import FaceService
 from photomind.jobs.scheduler import Scheduler
 from photomind.search.service import AIService
 
@@ -46,8 +47,9 @@ def create_app(
         bus = EventBus()
         bus.bind_loop(asyncio.get_running_loop())
         ai = AIService(paths)
-        scheduler = Scheduler(paths, bus, ai, workers=workers)
-        app.state.pm = AppState(paths=paths, bus=bus, scheduler=scheduler, ai=ai, token=token)
+        faces = FaceService(paths)
+        scheduler = Scheduler(paths, bus, ai, faces, workers=workers)
+        app.state.pm = AppState(paths=paths, bus=bus, scheduler=scheduler, ai=ai, faces=faces, token=token)
         if start_scheduler:
             scheduler.start()
         try:
@@ -85,4 +87,5 @@ def create_app(
     app.include_router(events.router)
     app.include_router(search.router)
     app.include_router(models.router)
+    app.include_router(people.router)
     return app
